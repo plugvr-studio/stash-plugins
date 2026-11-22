@@ -36,7 +36,6 @@ for (const plugin of fs.readdirSync(PLUGINS, { withFileTypes: true })) {
       new vm.Script(source, { filename: where });
     } catch (err) {
       fail(where + " does not parse: " + err.message);
-      continue;
     }
 
     const lines = source.split(/\r?\n/);
