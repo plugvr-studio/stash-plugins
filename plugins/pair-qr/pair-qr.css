@@ -163,35 +163,6 @@
   align-self: flex-start;
 }
 
-.pair-qr-failure {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.pair-qr-failure p {
-  margin: 0;
-}
-
-.pair-qr-failure-detail {
-  overflow-wrap: anywhere;
-  font-size: 0.875rem;
-}
-
-.pair-qr-failure a {
-  color: inherit;
-  font-weight: 600;
-  text-decoration: underline;
-}
-
-.pair-qr-description {
-  margin-top: 0.5rem;
-  font-size: 0.8rem;
-  font-weight: 400;
-  line-height: 1.4;
-  color: var(--bs-secondary-color, #bfccd6);
-}
-
 .pair-qr-fallback {
   margin-top: 0.75rem;
 }

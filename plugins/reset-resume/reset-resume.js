@@ -4,11 +4,7 @@
   try {
     load();
   } catch (err) {
-    try {
-      console.error("Reset resume time failed to load.", err);
-    } catch (ignored) {
-      return;
-    }
+    console.error("Reset resume time failed to load.", err);
   }
 
   function load() {
@@ -26,6 +22,121 @@
 
     const React = PluginApi.React;
     const e = React.createElement;
+
+    // ---- Shared code: the same in every plugin in this repo. Change it in all
+    // of them; scripts/check.js stops the deploy when the copies differ.
+
+    const CONTACT_URL = "https://github.com/plugvr-studio/stash-plugins/issues";
+
+    function errorText(err, fallback) {
+      if (typeof err === "string" && err) {
+        return err;
+      }
+      if (err && typeof err.message === "string" && err.message) {
+        return err.message;
+      }
+      return fallback;
+    }
+
+    function isComponent(type) {
+      if (typeof type === "function") {
+        return true;
+      }
+      return Boolean(type && typeof type === "object" && type.$$typeof);
+    }
+
+    // owner[name] if it is a React component, else null.
+    function pluginComponent(owner, name) {
+      const value = owner && owner[name];
+      return isComponent(value) ? value : null;
+    }
+
+    function bootstrap(name) {
+      return pluginComponent(PluginApi.libraries && PluginApi.libraries.Bootstrap, name);
+    }
+
+    // A row in Stash's settings list: Stash's own Setting component, or the same
+    // markup when Stash doesn't offer it to plugins.
+    function settingRow(id, heading, subHeading, action) {
+      const Setting = pluginComponent(PluginApi.components, "Setting");
+      if (Setting) {
+        return e(Setting, { id: id, heading: heading, subHeading: subHeading }, action);
+      }
+      return e(
+        "div",
+        { className: "setting", id: id },
+        e(
+          "div",
+          null,
+          e("h3", null, heading),
+          e("div", { className: "sub-heading" }, subHeading)
+        ),
+        e("div", null, action)
+      );
+    }
+
+    // Render failures stay inside this boundary. Stash's own elements are
+    // rendered outside it, so a plugin error can't blank the settings page.
+    class PluginBoundary extends React.Component {
+      constructor(props) {
+        super(props);
+        this.state = { failed: false, detail: "" };
+      }
+
+      static getDerivedStateFromError(err) {
+        return { failed: true, detail: errorText(err, "") };
+      }
+
+      componentDidCatch(err) {
+        console.error(this.props.label + " failed.", err);
+      }
+
+      render() {
+        if (!this.state.failed) {
+          return this.props.children;
+        }
+        return e(
+          "div",
+          { className: "alert alert-danger", role: "alert" },
+          e(
+            "p",
+            { style: { margin: 0 } },
+            this.props.label + " failed and was disabled so Stash can keep working."
+          ),
+          this.state.detail
+            ? e(
+                "p",
+                {
+                  style: {
+                    margin: "0.5rem 0 0",
+                    fontSize: "0.875rem",
+                    overflowWrap: "anywhere",
+                  },
+                },
+                this.state.detail
+              )
+            : null,
+          e(
+            "p",
+            { style: { margin: "0.5rem 0 0" } },
+            "Report this to the plugin developer on ",
+            e(
+              "a",
+              {
+                href: CONTACT_URL,
+                target: "_blank",
+                rel: "noopener noreferrer",
+                style: { color: "inherit", fontWeight: 600, textDecoration: "underline" },
+              },
+              "GitHub"
+            ),
+            "."
+          )
+        );
+      }
+    }
+
+    // ---- End of shared code.
 
     const MUTATIONS_QUERY = `
       query ResetResumeMutations {
@@ -63,22 +174,9 @@
     const CONFIRM_EFFECT = "Confirming will reset resume time to 0 for every scene.";
     const CONFIRM_KEPT = "Play Count and Play Duration are kept.";
     const CONFIRM_WARNING = "This cannot be undone.";
-    const CONTACT_URL = "https://github.com/plugvr-studio/stash-plugins/issues";
 
-    function errorText(err, fallback) {
-      try {
-        if (typeof err === "string" && err) {
-          return err;
-        }
-        if (err && typeof err.message === "string" && err.message) {
-          return err.message;
-        }
-      } catch (ignored) {
-        return fallback;
-      }
-      return fallback;
-    }
-
+    // Colours as Pair QR's stylesheet has them: a theme's own when it sets
+    // them, else Stash's dark theme.
     function reportNote() {
       return e(
         "div",
@@ -86,10 +184,10 @@
           style: {
             marginTop: "0.65rem",
             padding: "0.5rem 0.75rem",
-            border: "1px solid #394b59",
+            border: "1px solid var(--bs-border-color, #394b59)",
             borderRadius: "0.25rem",
             background: "rgba(255, 255, 255, 0.04)",
-            color: "#bfccd6",
+            color: "var(--bs-secondary-color, #bfccd6)",
             fontSize: "0.8rem",
             fontWeight: 400,
             lineHeight: 1.4,
@@ -102,7 +200,11 @@
             href: CONTACT_URL,
             target: "_blank",
             rel: "noopener noreferrer",
-            style: { color: "#48aff0", fontWeight: 600, textDecoration: "underline" },
+            style: {
+              color: "var(--bs-link-color, #48aff0)",
+              fontWeight: 600,
+              textDecoration: "underline",
+            },
           },
           "GitHub"
         ),
@@ -117,46 +219,6 @@
         e("span", { className: "text-danger" }, sentence(text)),
         reportNote()
       );
-    }
-
-    // Render failures stay inside this boundary, so the tools list keeps rendering.
-    class PluginBoundary extends React.Component {
-      constructor(props) {
-        super(props);
-        this.state = { failed: false };
-      }
-
-      static getDerivedStateFromError() {
-        return { failed: true };
-      }
-
-      componentDidCatch(err) {
-        try {
-          console.error(this.props.label + " failed.", err);
-        } catch (ignored) {
-          return;
-        }
-      }
-
-      render() {
-        if (this.state.failed) {
-          return e(
-            "div",
-            null,
-            e(
-              "div",
-              { className: "alert alert-danger", role: "alert" },
-              e(
-                "p",
-                { style: { margin: 0 } },
-                this.props.label + " failed and was disabled so Stash can keep working."
-              )
-            ),
-            reportNote()
-          );
-        }
-        return this.props.children;
-      }
     }
 
     // Stash's own GraphQL client: it finds the server behind a proxy at a path,
@@ -336,33 +398,6 @@
       return "Reset failed. " + cause;
     }
 
-    function isComponent(type) {
-      if (typeof type === "function") {
-        return true;
-      }
-      return Boolean(type && typeof type === "object" && type.$$typeof);
-    }
-
-    function pluginComponent(owner, name) {
-      try {
-        const value = owner && owner[name];
-        return isComponent(value) ? value : null;
-      } catch (err) {
-        console.error("Reset resume time could not read " + name + ".", err);
-        return null;
-      }
-    }
-
-    function bootstrap(name) {
-      try {
-        const libraries = PluginApi.libraries;
-        return pluginComponent(libraries && libraries.Bootstrap, name);
-      } catch (err) {
-        console.error("Reset resume time could not read Bootstrap.", err);
-        return null;
-      }
-    }
-
     function ResetResumeRow() {
       // checking, ready, working, done, incompatible, failed
       const [state, setState] = React.useState("checking");
@@ -370,54 +405,37 @@
       const [confirming, setConfirming] = React.useState(false);
 
       function show(nextState, nextMessage) {
-        try {
-          if (nextMessage !== undefined) {
-            setMessage(nextMessage);
-          }
-          setState(nextState);
-        } catch (err) {
-          console.error("Reset resume time could not update.", err);
+        if (nextMessage !== undefined) {
+          setMessage(nextMessage);
         }
+        setState(nextState);
       }
 
       React.useEffect(function () {
         let cancelled = false;
-        try {
-          checkCompatibility()
-            .then(function () {
-              if (!cancelled) {
-                show("ready");
-              }
-            })
-            .catch(function (err) {
-              if (!cancelled) {
-                show("incompatible", errorText(err, ""));
-              }
-            });
-        } catch (err) {
-          if (!cancelled) {
-            show("incompatible", errorText(err, ""));
+        checkCompatibility().then(
+          function () {
+            if (!cancelled) {
+              show("ready");
+            }
+          },
+          function (err) {
+            if (!cancelled) {
+              show("incompatible", errorText(err, ""));
+            }
           }
-        }
+        );
         return function () {
           cancelled = true;
         };
       }, []);
 
       function openConfirm() {
-        try {
-          setConfirming(true);
-        } catch (err) {
-          console.error("Reset resume time could not ask for confirmation.", err);
-        }
+        setConfirming(true);
       }
 
       function closeConfirm() {
-        try {
-          setConfirming(false);
-        } catch (err) {
-          console.error("Reset resume time could not close confirmation.", err);
-        }
+        setConfirming(false);
       }
 
       async function onReset() {
@@ -439,28 +457,14 @@
         }
       }
 
+      // onReset catches its own failures and shows them in the row.
       function button(className, label, onClick, disabled) {
         return e(
           "button",
           {
             type: "button",
             className: "btn " + className,
-            onClick: function (event) {
-              if (typeof onClick !== "function") {
-                return;
-              }
-              try {
-                const returned = onClick(event);
-                if (returned && typeof returned.then === "function") {
-                  returned.catch(function (err) {
-                    show("failed", failureText(err));
-                  });
-                }
-              } catch (err) {
-                console.error("Reset resume time action failed.", err);
-                show("failed", failureText(err));
-              }
-            },
+            onClick: onClick || undefined,
             disabled: disabled,
           },
           label
@@ -540,47 +544,11 @@
         );
       }
 
-      const dialog = confirming ? confirmDialog() : null;
-
-      let Setting = null;
-      try {
-        Setting =
-          PluginApi.components &&
-          typeof PluginApi.components.Setting === "function"
-            ? PluginApi.components.Setting
-            : null;
-      } catch (err) {
-        console.error("Reset resume time could not read Setting.", err);
-        Setting = null;
-      }
-
-      if (Setting) {
-        return e(
-          React.Fragment,
-          null,
-          e(
-            Setting,
-            { heading: "Reset resume time", subHeading: subHeading },
-            actions
-          ),
-          dialog
-        );
-      }
       return e(
         React.Fragment,
         null,
-        e(
-          "div",
-          { className: "setting" },
-          e(
-            "div",
-            null,
-            e("h3", null, "Reset resume time"),
-            e("div", { className: "sub-heading" }, subHeading)
-          ),
-          e("div", null, actions)
-        ),
-        dialog
+        settingRow("reset-resume", "Reset resume time", subHeading, actions),
+        confirming ? confirmDialog() : null
       );
     }
 
@@ -590,16 +558,9 @@
         return false;
       }
       React.Children.forEach(children, function (child) {
-        if (found) {
-          return;
-        }
-        try {
-          const heading = child && child.props && child.props.heading;
-          if (heading && heading.props && heading.props.to === path) {
-            found = true;
-          }
-        } catch (err) {
-          console.error("Reset resume time skipped a settings link.", err);
+        const heading = child && child.props && child.props.heading;
+        if (heading && heading.props && heading.props.to === path) {
+          found = true;
         }
       });
       return found;

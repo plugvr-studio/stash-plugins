@@ -1,6 +1,6 @@
 // Checks the plugin code before it is built and deployed (deploy.yml runs it):
 // - every plugin script parses;
-// - the shared code block is the same in every plugin that has one.
+// - every plugin has the shared code block once, the same in each.
 // Run it locally with: node scripts/check.js
 "use strict";
 
@@ -28,6 +28,7 @@ for (const plugin of fs.readdirSync(PLUGINS, { withFileTypes: true })) {
     continue;
   }
   const dir = path.join(PLUGINS, plugin.name);
+  const before = blocks.length;
   for (const file of fs.readdirSync(dir).filter((name) => name.endsWith(".js"))) {
     const where = path.posix.join("plugins", plugin.name, file);
     const source = fs.readFileSync(path.join(dir, file), "utf8");
@@ -49,6 +50,12 @@ for (const plugin of fs.readdirSync(PLUGINS, { withFileTypes: true })) {
       continue;
     }
     blocks.push({ where: where, start: start, lines: lines.slice(start, end + 1) });
+  }
+  if (blocks.length - before !== 1) {
+    fail(
+      "plugins/" + plugin.name + " has the shared code block " +
+        (blocks.length - before) + " times; copy it from another plugin, once."
+    );
   }
 }
 
@@ -72,9 +79,7 @@ for (const block of blocks.slice(1)) {
 if (failures) {
   process.exit(1);
 }
-console.log("Plugin scripts parse.");
-if (blocks.length > 1) {
-  console.log(
-    "Shared code is identical in " + blocks.map((block) => block.where).join(", ") + "."
-  );
-}
+console.log(
+  "Plugin scripts parse; shared code is identical in " +
+    blocks.map((block) => block.where).join(", ") + "."
+);

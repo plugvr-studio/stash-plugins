@@ -172,7 +172,11 @@
         errorText("Reset stopped after 150 of 248 scenes. Database is locked. Select Reset again to reset the rest"),
         reset
       )],
-      ["Plugin crashed while rendering", '<div class="alert alert-danger" role="alert"><p>Reset resume time failed and was disabled so Stash can keep working.</p></div>' + REPORT]
+      ["Plugin crashed while rendering", '<div class="alert alert-danger" role="alert">' +
+        '<p style="margin: 0">Reset resume time failed and was disabled so Stash can keep working.</p>' +
+        '<p style="margin: 0.5rem 0 0; font-size: 0.875rem; overflow-wrap: anywhere">Cannot read properties of undefined (reading \'Setting\').</p>' +
+        '<p style="margin: 0.5rem 0 0">Report this to the plugin developer on <a href="https://github.com/plugvr-studio/stash-plugins/issues" target="_blank" rel="noopener noreferrer" style="color: inherit; font-weight: 600; text-decoration: underline">GitHub</a>.</p>' +
+        "</div>"]
     ];
 
     document.getElementById("states").innerHTML = states

@@ -4,11 +4,7 @@
   try {
     load();
   } catch (err) {
-    try {
-      console.error("Pair QR failed to load.", err);
-    } catch (ignored) {
-      return;
-    }
+    console.error("Pair QR failed to load.", err);
   }
 
   function load() {
@@ -27,6 +23,121 @@
     const React = PluginApi.React;
     const e = React.createElement;
 
+    // ---- Shared code: the same in every plugin in this repo. Change it in all
+    // of them; scripts/check.js stops the deploy when the copies differ.
+
+    const CONTACT_URL = "https://github.com/plugvr-studio/stash-plugins/issues";
+
+    function errorText(err, fallback) {
+      if (typeof err === "string" && err) {
+        return err;
+      }
+      if (err && typeof err.message === "string" && err.message) {
+        return err.message;
+      }
+      return fallback;
+    }
+
+    function isComponent(type) {
+      if (typeof type === "function") {
+        return true;
+      }
+      return Boolean(type && typeof type === "object" && type.$$typeof);
+    }
+
+    // owner[name] if it is a React component, else null.
+    function pluginComponent(owner, name) {
+      const value = owner && owner[name];
+      return isComponent(value) ? value : null;
+    }
+
+    function bootstrap(name) {
+      return pluginComponent(PluginApi.libraries && PluginApi.libraries.Bootstrap, name);
+    }
+
+    // A row in Stash's settings list: Stash's own Setting component, or the same
+    // markup when Stash doesn't offer it to plugins.
+    function settingRow(id, heading, subHeading, action) {
+      const Setting = pluginComponent(PluginApi.components, "Setting");
+      if (Setting) {
+        return e(Setting, { id: id, heading: heading, subHeading: subHeading }, action);
+      }
+      return e(
+        "div",
+        { className: "setting", id: id },
+        e(
+          "div",
+          null,
+          e("h3", null, heading),
+          e("div", { className: "sub-heading" }, subHeading)
+        ),
+        e("div", null, action)
+      );
+    }
+
+    // Render failures stay inside this boundary. Stash's own elements are
+    // rendered outside it, so a plugin error can't blank the settings page.
+    class PluginBoundary extends React.Component {
+      constructor(props) {
+        super(props);
+        this.state = { failed: false, detail: "" };
+      }
+
+      static getDerivedStateFromError(err) {
+        return { failed: true, detail: errorText(err, "") };
+      }
+
+      componentDidCatch(err) {
+        console.error(this.props.label + " failed.", err);
+      }
+
+      render() {
+        if (!this.state.failed) {
+          return this.props.children;
+        }
+        return e(
+          "div",
+          { className: "alert alert-danger", role: "alert" },
+          e(
+            "p",
+            { style: { margin: 0 } },
+            this.props.label + " failed and was disabled so Stash can keep working."
+          ),
+          this.state.detail
+            ? e(
+                "p",
+                {
+                  style: {
+                    margin: "0.5rem 0 0",
+                    fontSize: "0.875rem",
+                    overflowWrap: "anywhere",
+                  },
+                },
+                this.state.detail
+              )
+            : null,
+          e(
+            "p",
+            { style: { margin: "0.5rem 0 0" } },
+            "Report this to the plugin developer on ",
+            e(
+              "a",
+              {
+                href: CONTACT_URL,
+                target: "_blank",
+                rel: "noopener noreferrer",
+                style: { color: "inherit", fontWeight: 600, textDecoration: "underline" },
+              },
+              "GitHub"
+            ),
+            "."
+          )
+        );
+      }
+    }
+
+    // ---- End of shared code.
+
     // Stash's own configuration query, on Stash's own client: it finds the
     // server behind a proxy at a path, and shares the cache the Security panel
     // reads, so a newly generated key shows here too.
@@ -40,8 +151,6 @@
 
     const NO_KEY_MESSAGE =
       "Stash has no API key yet. Use the Generate button on the API key row to create one.";
-
-    const CONTACT_URL = "https://github.com/plugvr-studio/stash-plugins/issues";
 
     // Placeholders in the QR text, replaced when the code is drawn. url is the
     // address Stash is open at, e.g. http://192.168.1.100:9999, or
@@ -121,101 +230,6 @@
       return String(name || "").trim() ? name : fallbackName;
     }
 
-    function errorText(err, fallback) {
-      try {
-        if (typeof err === "string" && err) {
-          return err;
-        }
-        if (err && typeof err.message === "string" && err.message) {
-          return err.message;
-        }
-      } catch (ignored) {
-        return fallback;
-      }
-      return fallback;
-    }
-
-    function isComponent(type) {
-      if (typeof type === "function") {
-        return true;
-      }
-      return Boolean(type && typeof type === "object" && type.$$typeof);
-    }
-
-    // Render failures stay inside this boundary. Stash's own element is a sibling,
-    // so a plugin error cannot blank the settings page.
-    class PluginBoundary extends React.Component {
-      constructor(props) {
-        super(props);
-        this.state = { failed: false, detail: "" };
-      }
-
-      static getDerivedStateFromError(err) {
-        return { failed: true, detail: errorText(err, "") };
-      }
-
-      componentDidCatch(err) {
-        try {
-          console.error(this.props.label + " failed.", err);
-        } catch (ignored) {
-          return;
-        }
-      }
-
-      render() {
-        if (this.state.failed) {
-          return e(
-            "div",
-            { className: "alert alert-danger pair-qr-failure", role: "alert" },
-            e(
-              "p",
-              null,
-              this.props.label + " failed and was disabled so Stash can keep working."
-            ),
-            this.state.detail
-              ? e("p", { className: "pair-qr-failure-detail" }, this.state.detail)
-              : null,
-            e(
-              "p",
-              null,
-              "Report this to the plugin developer on ",
-              e(
-                "a",
-                {
-                  href: CONTACT_URL,
-                  target: "_blank",
-                  rel: "noopener noreferrer",
-                },
-                "GitHub"
-              ),
-              "."
-            )
-          );
-        }
-        return this.props.children;
-      }
-    }
-
-    function pluginComponent(owner, name) {
-      try {
-        const value = owner && owner[name];
-        return isComponent(value) ? value : null;
-      } catch (err) {
-        console.error("Pair QR could not read " + name + ".", err);
-        return null;
-      }
-    }
-
-    function bootstrap(name) {
-      try {
-        const libraries = PluginApi.libraries;
-        return pluginComponent(libraries && libraries.Bootstrap, name);
-      } catch (err) {
-        console.error("Pair QR could not read Bootstrap.", err);
-        return null;
-      }
-    }
-
     // The API key and whether Stash has a login, as
     // { status: "loading" | "ready" | "error", value, hasUsername, error }.
     // Without a username Stash has no login: it answers devices on its own
@@ -263,18 +277,6 @@
       );
     }
 
-    // Wraps an event handler so a failure is logged instead of thrown.
-    function guard(action, handler) {
-      return function () {
-        try {
-          return handler.apply(this, arguments);
-        } catch (err) {
-          console.error("Pair QR could not " + action + ".", err);
-          return undefined;
-        }
-      };
-    }
-
     function withoutSlash(url) {
       return (url.origin + url.pathname).replace(/\/+$/, "");
     }
@@ -296,12 +298,7 @@
     // device scanning a code with it would connect to itself. Only literal
     // addresses can be checked; a page cannot look up what a name resolves to.
     function isLoopbackPage() {
-      let host = "";
-      try {
-        host = String(window.location.hostname || "").toLowerCase();
-      } catch (err) {
-        return false;
-      }
+      let host = String(window.location.hostname || "").toLowerCase();
       if (host.charAt(0) === "[") {
         host = host.slice(1, -1);
       }
@@ -537,17 +534,10 @@
 
       React.useEffect(
         function () {
-          if (!editing) {
-            return;
-          }
-          try {
-            const field = textArea.current;
-            if (field) {
-              field.focus();
-              field.setSelectionRange(field.value.length, field.value.length);
-            }
-          } catch (err) {
-            console.error("Pair QR could not focus the text.", err);
+          const field = textArea.current;
+          if (editing && field) {
+            field.focus();
+            field.setSelectionRange(field.value.length, field.value.length);
           }
         },
         [editing]
@@ -601,9 +591,9 @@
                 autoComplete: "off",
                 spellCheck: false,
                 "aria-describedby": NAME_HINT_ID,
-                onChange: guard("change the name", function (event) {
+                onChange: function (event) {
                   changeName(event.target.value);
-                }),
+                },
               }),
               e(
                 "button",
@@ -612,9 +602,9 @@
                   className: "btn btn-secondary pair-qr-dice",
                   title: "Pick another name",
                   "aria-label": "Pick another name",
-                  onClick: guard("pick another name", function () {
+                  onClick: function () {
                     changeName(anotherName(name));
-                  }),
+                  },
                 },
                 diceIcon()
               )
@@ -642,9 +632,9 @@
               autoCapitalize: "off",
               autoCorrect: "off",
               "aria-describedby": HINT_ID,
-              onChange: guard("change the text", function (event) {
+              onChange: function (event) {
                 changeText(event.target.value);
-              }),
+              },
             }),
             e(
               "p",
@@ -661,9 +651,9 @@
                   key: item.name,
                   type: "button",
                   className: "btn btn-secondary btn-sm pair-qr-preset",
-                  onClick: guard("reset the text", function () {
+                  onClick: function () {
                     changeText(item.text);
-                  }),
+                  },
                 },
                 e("img", { className: "pair-qr-icon", src: item.icon, alt: "" }),
                 "Reset to " + item.name
@@ -696,9 +686,9 @@
               className: "btn btn-secondary btn-sm",
               "aria-expanded": editing,
               "aria-controls": EDITOR_ID,
-              onClick: guard("open the editor", function () {
+              onClick: function () {
                 setEditing(!editing);
-              }),
+              },
             },
             editing ? "Done" : "Edit"
           )
@@ -717,11 +707,11 @@
           {
             type: "button",
             className: "btn btn-secondary",
-            onClick: guard("close", function () {
+            onClick: function () {
               if (typeof props.onHide === "function") {
                 props.onHide();
               }
-            }),
+            },
           },
           "Close"
         )
@@ -751,26 +741,17 @@
 
     function PairQrRow() {
       const [open, setOpen] = React.useState(false);
-      const Setting = pluginComponent(PluginApi.components, "Setting");
       const Button = bootstrap("Button");
 
       function show() {
-        try {
-          setOpen(true);
-        } catch (err) {
-          console.error("Pair QR could not open.", err);
-        }
+        setOpen(true);
       }
 
       function hide() {
-        try {
-          setOpen(false);
-        } catch (err) {
-          console.error("Pair QR could not close.", err);
-        }
+        setOpen(false);
       }
 
-      const button = isComponent(Button)
+      const button = Button
         ? e(
             Button,
             {
@@ -790,35 +771,14 @@
             onHide: hide,
           }))
         : null;
-      const heading = "Pair QR";
-      const description =
-        "Generates a QR code for pairing with the URL and API key. The text in the code can be edited.";
-
-      if (!Setting) {
-        return e(
-          React.Fragment,
-          null,
-          e(
-            "div",
-            { className: "setting", id: "pair-qr" },
-            e(
-              "div",
-              null,
-              e("h3", null, heading),
-              e("div", { className: "sub-heading pair-qr-description" }, description)
-            ),
-            e("div", null, button)
-          ),
-          modal
-        );
-      }
 
       return e(
         React.Fragment,
         null,
-        e(
-          Setting,
-          { id: "pair-qr", heading: heading, subHeading: description },
+        settingRow(
+          "pair-qr",
+          "Pair QR",
+          "Generates a QR code for pairing with the URL and API key. The text in the code can be edited.",
           button
         ),
         modal
