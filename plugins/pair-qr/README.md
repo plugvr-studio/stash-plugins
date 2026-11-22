@@ -101,4 +101,6 @@ Stash. It uses sample data, not a real key.
 
 `qrcode.js` is the QR Code Generator for JavaScript by Kazuhiko Arase,
 licensed under the MIT license. "QR Code" is a registered trademark of DENSO
-WAVE INCORPORATED.
+WAVE INCORPORATED. This copy is wrapped so it doesn't add a global `qrcode` to
+Stash's page, where another plugin may have its own copy; the library code is
+unchanged.

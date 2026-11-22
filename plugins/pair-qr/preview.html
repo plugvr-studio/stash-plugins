@@ -183,9 +183,7 @@
     }
 
     function qrImage(text) {
-      var factory = window.qrcode;
-      factory.stringToBytes = factory.stringToBytesFuncs["UTF-8"];
-      var code = factory(0, "M");
+      var code = window.PairQrQrcode(0, "M");
       code.addData(text.replace(/\{(url|apiKey|name)\}/g, function (match, name) { return SERVER[name]; }));
       code.make();
       var cell = Math.max(2, Math.min(8, Math.floor(640 / code.getModuleCount())));

@@ -15,6 +15,12 @@
 //
 //---------------------------------------------------------------------
 
+// Pair QR: this copy is wrapped so it stays private to the plugin. Pair QR
+// reads it as window.PairQrQrcode, set to UTF-8, instead of the usual global
+// qrcode, which another plugin may load and configure too. Only these
+// wrapper lines differ from the original, which ended with a module export.
+window.PairQrQrcode = (function () {
+
 var qrcode = function() {
 
   //---------------------------------------------------------------------
@@ -2286,12 +2292,7 @@ var qrcode = function() {
 
 }();
 
-(function (factory) {
-  if (typeof define === 'function' && define.amd) {
-      define([], factory);
-  } else if (typeof exports === 'object') {
-      module.exports = factory();
-  }
-}(function () {
-    return qrcode;
-}));
+qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+return qrcode;
+
+})();

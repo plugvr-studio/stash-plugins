@@ -349,14 +349,13 @@
     }
 
     function qrDataUrl(text) {
-      const factory = window.qrcode;
-      if (typeof factory !== "function") {
+      // qrcode.js under a name of its own and already set to UTF-8 (see its
+      // first lines), so no other plugin's copy can replace or change it.
+      const qrcode = window.PairQrQrcode;
+      if (typeof qrcode !== "function") {
         throw new Error("QR library failed to load.");
       }
-      if (factory.stringToBytesFuncs && factory.stringToBytesFuncs["UTF-8"]) {
-        factory.stringToBytes = factory.stringToBytesFuncs["UTF-8"];
-      }
-      const code = factory(0, "M");
+      const code = qrcode(0, "M");
       code.addData(text);
       code.make();
       // 8 px modules, as before, until the code gets dense; then smaller, so a
