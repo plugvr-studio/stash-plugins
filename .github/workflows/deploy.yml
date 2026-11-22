@@ -18,14 +18,19 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
     - name: Checkout
       uses: actions/checkout@v7
       with:
         fetch-depth: '0'
+    - name: Check plugin code
+      run: node scripts/check.js
     - run: |
         chmod +x build_site.sh
         ./build_site.sh _site/${{ github.ref_name }}
+    - name: Check the YAML Stash reads
+      run: ruby scripts/check-yaml.rb plugins/*/*.yml _site/${{ github.ref_name }}/index.yml
     - uses: actions/upload-pages-artifact@v5
 
   deploy:
@@ -33,6 +38,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}main/index.yml
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: build
     steps:
       - name: Deploy to GitHub Pages

@@ -16,7 +16,14 @@ fi
 rm -rf "$outdir"
 mkdir -p "$outdir"
 
-buildPlugin() 
+# A YAML single-quoted scalar: quotes inside are doubled, nothing else is special.
+yamlQuote()
+{
+    local q="'"
+    printf "'%s'" "${1//$q/$q$q}"
+}
+
+buildPlugin()
 {
     f=$1
     # get the plugin id from the directory
@@ -25,20 +32,25 @@ buildPlugin()
 
     echo "Processing $plugin_id"
 
-    # create a directory for the version
-    version=$(git log -n 1 --pretty=format:%h -- "$dir"/*)
-    updated=$(TZ=UTC0 git log -n 1 --date="format-local:%F %T" --pretty=format:%ad -- "$dir"/*)
-    
-    # create the zip file
-    # copy other files
+    # The version and date come from the last commit that changed the plugin's
+    # code. Docs (*.md, preview.html) are left out, so a docs-only commit does
+    # not offer users an update.
+    code=(-- "$dir" ":(exclude)$dir/*.md" ":(exclude)$dir/preview.html")
+    version=$(git log -n 1 --pretty=format:%h "${code[@]}")
+    updated=$(TZ=UTC0 git log -n 1 --date="format-local:%F %T" --pretty=format:%ad "${code[@]}")
+
+    # create the zip file, without the docs
     zipfile=$(realpath "$outdir/$plugin_id.zip")
-    
+
     pushd "$dir" > /dev/null
-    zip -r "$zipfile" . > /dev/null
+    zip -r "$zipfile" . -x "*.md" "*preview.html" > /dev/null
     popd > /dev/null
 
     name=$(grep "^name:" "$f" | head -n 1 | cut -d' ' -f2- | sed -e 's/\r//' -e 's/^"\(.*\)"$/\1/')
     description=$(grep "^description:" "$f" | head -n 1 | cut -d' ' -f2- | sed -e 's/\r//' -e 's/^"\(.*\)"$/\1/')
+    # Single-quoted, so a ': ' or ' #' in the text can't break index.yml.
+    name=$(yamlQuote "$name")
+    description=$(yamlQuote "$description")
     ymlVersion=$(grep "^version:" "$f" | head -n 1 | cut -d' ' -f2- | sed -e 's/\r//' -e 's/^"\(.*\)"$/\1/')
     version="$ymlVersion-$version"
     IFS=$'\n' dep=$(grep "^# requires:" "$f" | cut -c 12- | sed -e 's/\r//')
