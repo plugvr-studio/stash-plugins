@@ -27,20 +27,16 @@
     const React = PluginApi.React;
     const e = React.createElement;
 
-    // Without a username Stash has no login: it answers devices on its own
-    // network without a key, and can't make one. A key left over from removed
-    // credentials works again as soon as any are set, until a new key is
-    // generated. So without a username the code never carries a key.
-    const CURRENT_KEY_QUERY = `
-      query PairQrCurrentKey {
-        configuration {
-          general {
-            apiKey
-            username
-          }
-        }
-      }
-    `;
+    // Stash's own configuration query, on Stash's own client: it finds the
+    // server behind a proxy at a path, and shares the cache the Security panel
+    // reads, so a newly generated key shows here too.
+    const useConfigurationQuery =
+      PluginApi.GQL && typeof PluginApi.GQL.useConfigurationQuery === "function"
+        ? PluginApi.GQL.useConfigurationQuery
+        : null;
+
+    const NO_CLIENT_MESSAGE =
+      "Pair QR could not use Stash's settings query. It needs Stash v0.27.0 or later.";
 
     const NO_KEY_MESSAGE =
       "Stash has no API key yet. Use the Generate button on the API key row to create one.";
@@ -48,7 +44,8 @@
     const CONTACT_URL = "https://github.com/plugvr-studio/stash-plugins/issues";
 
     // Placeholders in the QR text, replaced when the code is drawn. url is the
-    // address Stash is open at, e.g. http://192.168.1.100:9999; name is what the
+    // address Stash is open at, e.g. http://192.168.1.100:9999, or
+    // https://example.net/stash behind a proxy at a path; name is what the
     // Name field holds (PlugVR lists the server under it, or under its host when
     // it is empty).
     const PLACEHOLDERS = /\{(url|apiKey|name)\}/g;
@@ -219,47 +216,51 @@
       }
     }
 
-    function stashGraphQL(query, variables) {
-      try {
-        return fetch("/graphql", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: query, variables: variables }),
-        }).then(function (response) {
-          return response.json().then(function (body) {
-            if (!body || typeof body !== "object") {
-              throw new Error("Stash returned an unexpected response.");
-            }
-            const errors = Array.isArray(body.errors)
-              ? body.errors
-              : body.errors
-                ? [body.errors]
-                : [];
-            if (errors.length) {
-              throw new Error(
-                errors
-                  .map(function (item) {
-                    if (typeof item === "string" && item) {
-                      return item;
-                    }
-                    if (item && typeof item.message === "string" && item.message) {
-                      return item.message;
-                    }
-                    return "Unknown error";
-                  })
-                  .join("\n")
-              );
-            }
-            if (!response.ok) {
-              throw new Error("Stash request failed (" + response.status + ").");
-            }
-            return body.data;
-          });
-        });
-      } catch (err) {
-        return Promise.reject(err);
+    // The API key and whether Stash has a login, as
+    // { status: "loading" | "ready" | "error", value, hasUsername, error }.
+    // Without a username Stash has no login: it answers devices on its own
+    // network without a key, and can't make one. A key left over from removed
+    // credentials works again as soon as any are set, until a new key is
+    // generated. So without a username the code never carries a key.
+    function useCurrentKey() {
+      let status = "loading";
+      let value = "";
+      let hasUsername = false;
+      let error = "";
+      if (!useConfigurationQuery) {
+        status = "error";
+        error = NO_CLIENT_MESSAGE;
+      } else {
+        // useConfigurationQuery is fixed at load, so the hooks run in the same
+        // order on every render. cache-and-network shows the cached key at
+        // once and checks it with the server each time the dialog opens.
+        const result = useConfigurationQuery({ fetchPolicy: "cache-and-network" });
+        const general =
+          result &&
+          result.data &&
+          result.data.configuration &&
+          result.data.configuration.general;
+        if (general) {
+          status = "ready";
+          value = typeof general.apiKey === "string" ? general.apiKey : "";
+          hasUsername =
+            typeof general.username === "string" && general.username !== "";
+        } else if (result && result.error) {
+          status = "error";
+          error = errorText(result.error, "Could not read the current API key.");
+        }
       }
+      return React.useMemo(
+        function () {
+          return {
+            status: status,
+            value: value,
+            hasUsername: hasUsername,
+            error: error,
+          };
+        },
+        [status, value, hasUsername, error]
+      );
     }
 
     // Wraps an event handler so a failure is logged instead of thrown.
@@ -274,9 +275,18 @@
       };
     }
 
+    function withoutSlash(url) {
+      return (url.origin + url.pathname).replace(/\/+$/, "");
+    }
+
+    // The address Stash is open at, without a trailing slash. Behind a proxy
+    // at a path, Stash writes the path into <base href>, so this reads it the
+    // way Stash's own getPlatformURL does: https://example.net/stash.
     function serverUrl() {
       try {
-        return window.location.origin || "";
+        const base = document.querySelector("base");
+        const href = (base && base.getAttribute("href")) || "/";
+        return withoutSlash(new URL(href, window.location.origin));
       } catch (err) {
         return "";
       }
@@ -476,12 +486,13 @@
       );
     }
 
-    // url with a sample LAN host in place of its own, keeping the scheme and port.
+    // url with a sample LAN host in place of its own, keeping the scheme, port
+    // and path.
     function sampleLanUrl(url) {
       try {
         const sample = new URL(url);
         sample.hostname = "192.168.1.20";
-        return sample.origin;
+        return withoutSlash(sample);
       } catch (err) {
         return "http://192.168.1.20:9999";
       }
@@ -518,54 +529,11 @@
     const HINT_ID = "pair-qr-hint";
 
     function PairQrPanel() {
-      const [key, setKey] = React.useState({
-        status: "loading",
-        value: "",
-        hasUsername: false,
-        error: "",
-      });
+      const key = useCurrentKey();
       const [text, setText] = React.useState(editedText);
       const [name, setName] = React.useState(editedName);
       const [editing, setEditing] = React.useState(false);
       const textArea = React.useRef(null);
-
-      React.useEffect(function () {
-        let cancelled = false;
-        function fail(err) {
-          if (!cancelled) {
-            setKey({
-              status: "error",
-              value: "",
-              hasUsername: false,
-              error: errorText(err, "Could not read the current API key."),
-            });
-          }
-        }
-        try {
-          stashGraphQL(CURRENT_KEY_QUERY)
-            .then(function (data) {
-              if (cancelled) {
-                return;
-              }
-              const general =
-                data && data.configuration && data.configuration.general;
-              const apiKey = general && general.apiKey;
-              const username = general && general.username;
-              setKey({
-                status: "ready",
-                value: typeof apiKey === "string" ? apiKey : "",
-                hasUsername: typeof username === "string" && username !== "",
-                error: "",
-              });
-            })
-            .catch(fail);
-        } catch (err) {
-          fail(err);
-        }
-        return function () {
-          cancelled = true;
-        };
-      }, []);
 
       React.useEffect(
         function () {

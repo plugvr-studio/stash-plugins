@@ -28,7 +28,7 @@ something else. When the code is drawn, these placeholders are replaced:
 
 | Placeholder | Becomes |
 |-------------|---------|
-| `{url}` | The address Stash is open at, such as `http://192.168.1.100:9999` |
+| `{url}` | The address Stash is open at, such as `http://192.168.1.100:9999`, with its path when Stash is behind a proxy at one, such as `https://example.net/stash` |
 | `{apiKey}` | The server's API key, or nothing when Stash has no username and password (see below) |
 | `{name}` | What the **Name** field holds: the name PlugVR lists the server under |
 
