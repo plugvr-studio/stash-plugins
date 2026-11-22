@@ -9,7 +9,7 @@ and 3S.
 | Plugin | What it does | Requires |
 |--------|--------------|----------|
 | [Pair QR](plugins/pair-qr) | Shows the server API key as a QR code containing the Stash URL and key, so a mobile or VR app can pair by scanning it. The text in the code can be edited. | Stash v0.27.0 |
-| [Reset resume time](plugins/reset-resume) | Sets Resume Time to 0 for every scene. Play Count and Play Duration stay unchanged. | Stash v0.24.3 |
+| [Reset resume time](plugins/reset-resume) | Sets Resume Time to 0 for every scene. Play Count and Play Duration stay unchanged. | Stash v0.27.0 |
 
 ## Screenshots
 

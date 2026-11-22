@@ -151,32 +151,25 @@
       ["Checking compatibility on load", row(description, button("btn-danger", "Checking…", true))],
       ["Ready", row(description, reset)],
       ["Confirmation dialog", dialog, true],
-      ["Resetting", row(description, button("btn-danger", "Resetting…", true))],
+      ["Finding the scenes to reset", row("Finding scenes with a resume time…", button("btn-danger", "Resetting…", true))],
+      ["Resetting, in batches of 50", row("Reset 150 of 248 scenes…", button("btn-danger", "Resetting…", true))],
       ["Done", row('<span class="text-success">Resume Time reset on 248 scenes.</span>', reset)],
       ["Done, one scene", row('<span class="text-success">Resume Time reset on 1 scene.</span>', reset)],
       ["Done, nothing to reset", row('<span class="text-success">Resume Time reset on 0 scenes.</span>', reset)],
-      ["Incompatible, SQL mutations missing", row(
-        errorText(INCOMPATIBLE + " Stash no longer provides querySQL and execSQL"),
-        button("btn-danger", "Reset", true)
-      )],
-      ["Incompatible, scenes table missing", row(
-        errorText(INCOMPATIBLE + " The scenes table is missing"),
-        button("btn-danger", "Reset", true)
-      )],
-      ["Incompatible, resume_time column missing", row(
-        errorText(INCOMPATIBLE + " The scenes table has no resume_time column"),
+      ["Incompatible, Stash older than v0.27.0", row(
+        errorText(INCOMPATIBLE + " Stash does not provide sceneResetActivity, which came in v0.27.0"),
         button("btn-danger", "Reset", true)
       )],
       ["Incompatible, Stash not responding", row(
         errorText(INCOMPATIBLE + " Failed to fetch"),
         button("btn-danger", "Reset", true)
       )],
-      ["Reset failed, no row count", row(
-        errorText("Reset failed. Stash did not report how many scenes changed"),
+      ["Reset failed before any scene changed", row(
+        errorText("Reset failed. Database is locked"),
         reset
       )],
-      ["Reset failed, Stash error", row(
-        errorText("Reset failed. database is locked"),
+      ["Reset stopped partway", row(
+        errorText("Reset stopped after 150 of 248 scenes. Database is locked. Select Reset again to reset the rest"),
         reset
       )],
       ["Plugin crashed while rendering", '<div class="alert alert-danger" role="alert"><p>Reset resume time failed and was disabled so Stash can keep working.</p></div>' + REPORT]

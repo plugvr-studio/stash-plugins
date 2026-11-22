@@ -12,7 +12,7 @@ runs. The reset cannot be undone.
 
 ## Requirements
 
-Stash v0.24.3 or later.
+Stash v0.27.0 or later.
 
 ## Install
 
