@@ -14,9 +14,9 @@ The dialog counts the scenes that have a resume time and will be reset, and the
 reset runs only after you select **Reset** there. It cannot be undone. The
 dialog remembers your last choice until the page is reloaded.
 
-<img src="../../docs/screenshots/reset-resume-setting.png" width="770" alt="The Reset resume time row in Settings → Tools, with a Reset button">
+<img src="../../docs/screenshots/reset-resume-setting.png" width="770" alt="The Reset resume time row in Settings → Tools, with a Choose scenes button">
 
-<img src="../../docs/screenshots/reset-resume-confirm.png" width="500" alt="The confirmation: Play Count and Play Duration are kept, and the reset cannot be undone">
+<img src="../../docs/screenshots/reset-resume-dialog.png" width="500" alt="The Reset Resume Time dialog with Scenes with tags chosen and the VR tag picked: 10 scenes tagged VR will be reset, Play Count and Play Duration are kept, and the reset cannot be undone">
 
 ## Requirements
 
