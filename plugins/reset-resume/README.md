@@ -1,22 +1,26 @@
-# Reset resume time
+# Reset resume time and play count
 
-A [Stash](https://stashapp.cc) UI plugin that sets Resume Time to 0 for every
-scene, or only for scenes with chosen tags. Play Count and Play Duration stay
-unchanged.
+A [Stash](https://stashapp.cc) UI plugin that sets Resume Time, Play Count or
+both to 0 for every scene, or only for scenes with chosen tags. Play Duration
+stays unchanged.
 
-The action appears in **Settings → Tools**. **Choose scenes…** opens a dialog:
+The action appears in **Settings → Tools**. **Options…** opens a dialog:
 
-- **All scenes**, or **Scenes with tags**, picked with Stash's own tag field.
+- **What to reset:** switch on **Resume Time**, **Play Count** or both.
+  Resetting Play Count deletes the scene's recorded plays, so its play history
+  and Last Played are cleared too.
+- **Which scenes:** **All scenes**, or **Scenes with tags**, picked with Stash's
+  own tag field.
 - With more than one tag: **Any of these tags** or **All of these tags**.
 - **Include sub-tags** (on by default): a tag also covers the tags under it.
 
-The dialog counts the scenes that have a resume time and will be reset, and the
-reset runs only after you select **Reset** there. It cannot be undone. The
-dialog remembers your last choice until the page is reloaded.
+The dialog counts, for each thing you reset, the scenes it will change, and the
+reset runs only after you select the red **Reset** button there. It cannot be
+undone. The dialog remembers your last choice until the page is reloaded.
 
-<img src="../../docs/screenshots/reset-resume-setting.png" width="770" alt="The Reset resume time row in Settings → Tools, with a Choose scenes button">
+<img src="../../docs/screenshots/reset-resume-setting.png" width="770" alt="The Reset resume time and play count row in Settings → Tools, with an Options button">
 
-<img src="../../docs/screenshots/reset-resume-dialog.png" width="500" alt="The Reset Resume Time dialog with Scenes with tags chosen and the VR tag picked: 10 scenes tagged VR will be reset, Play Count and Play Duration are kept, and the reset cannot be undone">
+<img src="../../docs/screenshots/reset-resume-dialog.png" width="500" alt="The Reset Resume Time and Play Count dialog: both switched on, Scenes with tags chosen with the VR tag, 10 scenes will have Resume Time reset and 3 Play Count; Play Duration is kept, play history and Last Played are cleared, and the reset cannot be undone">
 
 ## Requirements
 
@@ -29,7 +33,7 @@ Stash v0.27.0 or later.
    - **Name:** `PlugVR`
    - **Source URL:** `https://plugvr-studio.github.io/stash-plugins/main/index.yml`
    - **Local path:** `plugvr`
-3. Open the PlugVR source, select **Reset resume time**, then select **Install**.
+3. Open the PlugVR source, select **Reset resume time and play count**, then select **Install**.
 
 To update, open **Installed Plugins** and select **Check for updates**.
 

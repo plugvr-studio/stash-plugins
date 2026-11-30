@@ -1,6 +1,6 @@
-name: Reset resume time
-description: Set Resume Time to 0 for every scene, or only for scenes with chosen tags. Play Count and Play Duration stay unchanged. Requires Stash v0.27.0 or later.
-version: 2.1.1
+name: Reset resume time and play count
+description: Set Resume Time, Play Count or both to 0 for every scene, or only for scenes with chosen tags. Resetting Play Count also clears the play history. Play Duration stays unchanged. Requires Stash v0.27.0 or later.
+version: 2.2.0
 url: https://github.com/plugvr-studio/stash-plugins/tree/main/plugins/reset-resume
 ui:
   javascript:

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Reset resume time states</title>
+  <title>Reset resume time and play count states</title>
   <style>
     body {
       margin: 0;
@@ -55,10 +55,6 @@
     }
     .modal-title { margin: 0; font-size: 1.25rem; font-weight: 500; }
     .modal-body { padding: 1rem; }
-    .modal-body p { margin: 0 0 0.75rem; }
-    .modal-body ul { margin: 0; padding-left: 1.25rem; }
-    .modal-body li + li { margin-top: 0.35rem; }
-    .modal-body li.text-danger { font-weight: 600; }
     .modal-footer {
       display: flex;
       justify-content: flex-end;
@@ -68,35 +64,67 @@
       border-bottom-left-radius: 0.3rem;
       border-bottom-right-radius: 0.3rem;
     }
-    .summary {
-      display: flex; align-items: center; gap: 1rem; margin: 1rem 0 0.85rem;
-      padding: 0.75rem 1rem; border: 1px solid #394b59; border-radius: 0.375rem;
-      background: rgba(0, 0, 0, 0.18);
+    .section-label {
+      margin: 0 0 0.5rem; font-size: 0.75rem; font-weight: 600;
+      letter-spacing: 0.06em; text-transform: uppercase; color: #bfccd6;
     }
-    .summary .number {
-      min-width: 2.5rem; text-align: center; font-size: 2rem; font-weight: 600;
-      line-height: 1; font-variant-numeric: tabular-nums; color: #bfccd6;
+    .cards { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem; }
+    .card {
+      flex: 1 1 12rem; padding: 0.6rem 0.75rem; border: 1px solid #394b59;
+      border-radius: 0.375rem; background: rgba(0, 0, 0, 0.12);
     }
-    .summary .number.settled { color: inherit; }
-    .summary .title { font-weight: 500; }
-    .summary .detail { margin-top: 0.15rem; font-size: 0.8125rem; color: #bfccd6; }
-    .notes { font-size: 0.875rem; }
-    .notes > div { display: flex; align-items: center; gap: 0.5rem; }
-    .notes .kept { color: #bfccd6; }
-    .notes .text-danger { font-weight: 600; margin-top: 0.3rem; }
-    .notes svg { flex: none; }
-    .form-check { display: block; padding-left: 1.25rem; position: relative; margin: 0.15rem 0; }
-    .form-check-inline { display: inline-flex; align-items: center; margin-right: 0.75rem; }
-    .form-check-input { position: absolute; margin: 0.3rem 0 0 -1.25rem; }
-    .form-check-inline .form-check-input { position: static; margin: 0 0.3rem 0 -1.25rem; }
-    .tag-options { margin: 0.5rem 0 0 1.5rem; }
-    .tag-options > div { margin-top: 0.5rem; }
+    .card.on { border-color: #137cbd; background: rgba(19, 124, 189, 0.16); }
+    .card .name { display: block; font-weight: 500; }
+    .card .description { display: block; font-size: 0.8125rem; color: #bfccd6; }
+    .switch { display: flex; gap: 0.6rem; align-items: flex-start; }
+    .switch .track {
+      flex: none; width: 1.75rem; height: 1rem; margin-top: 0.2rem; border-radius: 0.5rem;
+      background: #5c7080; position: relative;
+    }
+    .switch .track::after {
+      content: ""; position: absolute; top: 0.15rem; left: 0.15rem; width: 0.7rem; height: 0.7rem;
+      border-radius: 50%; background: #d8e1e8;
+    }
+    .switch.on .track { background: #137cbd; }
+    .switch.on .track::after { left: 0.9rem; background: #fff; }
+    .btn-group { display: inline-flex; }
+    .btn-group .btn { border-radius: 0; }
+    .btn-group .btn:first-child { border-radius: 0.25rem 0 0 0.25rem; }
+    .btn-group .btn:last-child { border-radius: 0 0.25rem 0.25rem 0; }
+    .btn-group-sm .btn { padding: 0.25rem 0.5rem; font-size: 0.875rem; }
     .tag-select {
       display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem;
-      min-height: 38px; padding: 0.2rem 0.5rem; border-radius: 0.25rem;
+      min-height: 38px; margin-top: 0.65rem; padding: 0.2rem 0.5rem; border-radius: 0.25rem;
       background: #394b59; color: #bfccd6;
     }
-    .tag-chip { background: #5c7080; color: #fff; border-radius: 0.2rem; padding: 0.05rem 0.4rem; font-size: 0.85rem; }
+    .tag-chip { background: #c8d3db; color: #30404d; border-radius: 0.2rem; padding: 0.05rem 0.4rem; font-size: 0.85rem; }
+    .tag-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 0.5rem 1rem; margin-top: 0.6rem;
+    }
+    .summary {
+      margin: 1.25rem 0 0.85rem; border: 1px solid #394b59; border-radius: 0.375rem;
+      background: rgba(0, 0, 0, 0.18);
+    }
+    .summary .tiles { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; padding: 0.85rem 1rem; }
+    .summary .tile { display: flex; align-items: center; gap: 0.75rem; flex: 1 1 0; min-width: 11rem; }
+    .summary .message { display: flex; align-items: center; gap: 1rem; padding: 0.85rem 1rem; }
+    .summary .number {
+      min-width: 2.25rem; font-size: 1.9rem; font-weight: 600; line-height: 1;
+      font-variant-numeric: tabular-nums; color: #bfccd6;
+    }
+    .summary .number.settled { color: inherit; }
+    .summary .label { font-weight: 500; }
+    .summary .detail { font-size: 0.8125rem; color: #bfccd6; }
+    .summary .scope {
+      padding: 0.45rem 1rem; border-top: 1px solid #394b59; font-size: 0.8125rem; color: #bfccd6;
+    }
+    .notes { font-size: 0.875rem; }
+    .notes > div { display: flex; align-items: center; gap: 0.5rem; }
+    .notes > div + div { margin-top: 0.3rem; }
+    .notes .muted { color: #bfccd6; }
+    .notes .text-danger { font-weight: 600; }
+    .notes svg { flex: none; }
     .close { background: transparent; border: 0; color: #f5f8fa; font-size: 1.5rem; line-height: 1; cursor: pointer; }
     .btn {
       border-radius: 0.25rem;
@@ -106,10 +134,12 @@
       white-space: nowrap;
       border: 1px solid transparent;
       cursor: pointer;
+      color: #fff;
     }
     .btn:disabled { opacity: 0.65; cursor: default; }
-    .btn-danger { background: #db3737; border-color: #db3737; color: #fff; }
-    .btn-secondary { background: #394b59; border-color: #394b59; color: #fff; }
+    .btn-danger { background: #db3737; border-color: #db3737; }
+    .btn-secondary { background: #394b59; border-color: #394b59; }
+    .btn-primary { background: #137cbd; border-color: #137cbd; }
     .text-danger { color: #ff7373; }
     .report-note {
       margin-top: 0.65rem;
@@ -137,8 +167,8 @@
 </head>
 <body>
   <main>
-    <h1>Reset resume time</h1>
-    <p class="lead">The settings row opens a dialog that chooses the scenes. Only the dialog has the red Reset button.</p>
+    <h1>Reset resume time and play count</h1>
+    <p class="lead">The settings row opens a dialog: what to reset, on which scenes, and how many scenes that is. Only the dialog has the red Reset button.</p>
     <div id="states"></div>
   </main>
   <script>
@@ -146,6 +176,8 @@
       "This extension is not compatible with this Stash version, or the Stash instance or database is not responding as expected. Nothing was changed.";
     var REPORT =
       '<div class="report-note">If you think this is a problem with the plugin, please report it to the developer on <a href="https://github.com/plugvr-studio/stash-plugins/issues" target="_blank" rel="noopener noreferrer">GitHub</a>.</div>';
+    var LABELS = { resume: "Resume Time", plays: "Play Count" };
+    var DESCRIPTIONS = { resume: "Where playback continues", plays: "Plays, play history and Last Played" };
 
     function button(className, label, disabled) {
       return '<button type="button" class="btn ' + className + '"' + (disabled ? " disabled" : "") + ">" + label + "</button>";
@@ -158,95 +190,130 @@
 
     function row(subHeading, actions) {
       return (
-        '<div class="setting"><div><h3>Reset resume time</h3>' +
+        '<div class="setting"><div><h3>Reset resume time and play count</h3>' +
         '<div class="sub-heading">' + subHeading + "</div></div>" +
         "<div>" + actions + "</div></div>"
       );
     }
 
-    var choose = button("btn-secondary", "Choose scenes…");
-    var description = "Set Resume Time to 0 for every scene, or for scenes with chosen tags.";
+    var options = button("btn-secondary", "Options…");
+    var description = "Set Resume Time or Play Count to 0 for every scene, or for scenes with chosen tags.";
 
-    function check(type, id, label, checked, inline, disabled) {
-      return '<div class="form-check' + (inline ? " form-check-inline" : "") + '">' +
-        '<input class="form-check-input" type="' + type + '" id="' + id + '"' +
-        (checked ? " checked" : "") + (disabled ? " disabled" : "") + ">" +
-        '<label class="form-check-label" for="' + id + '">' + label + "</label></div>";
+    function toggle(on, content) {
+      return '<div class="switch' + (on ? " on" : "") + '"><span class="track"></span><span>' + content + "</span></div>";
+    }
+
+    function segmented(items, chosen, small) {
+      return '<div class="btn-group' + (small ? " btn-group-sm" : "") + '">' +
+        items.map(function (item, i) { return button(i === chosen ? "btn-primary" : "btn-secondary", item); }).join("") +
+        "</div>";
     }
 
     var TICK = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="3,8.5 6.5,12 13,4.5"/></svg>';
+    var HISTORY = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8 A5.5 5.5 0 1 0 4.1 4.1"/><polyline points="1.9,1.9 4.1,4.1 6.6,3.5"/><polyline points="8,5 8,8 10.25,9.5"/></svg>';
     var WARNING = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.75 L14.75 13.75 H1.25 Z"/><line x1="8" y1="6.25" x2="8" y2="9.25"/><line x1="8" y1="11.5" x2="8" y2="11.6"/></svg>';
 
-    // summary: [number, title, detail, settled, title in red].
-    function panel(summary) {
-      return '<div class="summary"><div class="number' + (summary[3] ? " settled" : "") + '">' + summary[0] + "</div>" +
-        '<div><div class="title' + (summary[4] ? " text-danger" : "") + '">' + summary[1] + "</div>" +
-        '<div class="detail">' + summary[2] + "</div></div></div>";
-    }
+    // d: { kinds: ["resume", "plays"], tags: null | names, matchAll,
+    //      counts: { resume: n } | "counting", message: [title, detail, red],
+    //      scope: "Every scene in the library" }
+    function dialog(d) {
+      var kinds = d.kinds;
+      var cards = '<div class="cards">' + ["resume", "plays"].map(function (kind) {
+        var on = kinds.indexOf(kind) >= 0;
+        return '<div class="card' + (on ? " on" : "") + '">' +
+          toggle(on, '<span class="name">' + LABELS[kind] + '</span><span class="description">' + DESCRIPTIONS[kind] + "</span>") +
+          "</div>";
+      }).join("") + "</div>";
 
-    // tags: null for "All scenes", else the chosen tag names.
-    function dialog(tags, summary, matchAll, resetDisabled) {
-      var options = "";
-      if (tags) {
-        options = '<div class="tag-options"><div class="tag-select" style="margin-top:0">' +
-          (tags.length
-            ? tags.map(function (t) { return '<span class="tag-chip">' + t + " ×</span>"; }).join("")
-            : "Select…") +
-          "</div>" +
-          (tags.length > 1
-            ? "<div>" + check("radio", "m-any" + tags.length, "Any of these tags", !matchAll, true) +
-              check("radio", "m-all" + tags.length, "All of these tags", matchAll, true) + "</div>"
-            : "") +
-          "<div>" + check("checkbox", "sub" + tags.length, "Include sub-tags", true) + "</div></div>";
+      var tagOptions = "";
+      if (d.tags) {
+        tagOptions = '<div class="tag-select">' +
+          (d.tags.length
+            ? d.tags.map(function (t) { return '<span class="tag-chip">' + t + " ×</span>"; }).join("")
+            : "Select Tags") +
+          '</div><div class="tag-row">' +
+          (d.tags.length > 1 ? segmented(["Any of these tags", "All of these tags"], d.matchAll ? 1 : 0, true) : "<span></span>") +
+          toggle(true, "Include sub-tags") + "</div>";
       }
+
+      var summary;
+      if (d.message) {
+        summary = '<div class="summary"><div class="message"><div class="number">' + d.message[0] + "</div>" +
+          '<div><div class="label' + (d.message[3] ? " text-danger" : "") + '">' + d.message[1] + "</div>" +
+          '<div class="detail">' + d.message[2] + "</div></div></div></div>";
+      } else {
+        summary = '<div class="summary"><div class="tiles">' + kinds.map(function (kind) {
+          var n = d.counts === "counting" ? null : d.counts[kind];
+          var detail = n === null ? "Counting scenes…" : n === 0 ? "Nothing to reset" : (n === 1 ? "scene" : "scenes") + " will be reset to 0";
+          return '<div class="tile"><div class="number' + (n > 0 ? " settled" : "") + '">' + (n === null ? "…" : n) + "</div>" +
+            '<div><div class="label">' + LABELS[kind] + '</div><div class="detail">' + detail + "</div></div></div>";
+        }).join("") + '</div><div class="scope">' + d.scope + "</div></div>";
+      }
+
+      var kept = [];
+      if (kinds.indexOf("resume") < 0) kept.push("Resume Time");
+      if (kinds.indexOf("plays") < 0) kept.push("Play Count");
+      kept.push("Play Duration");
+      var keptText = kept.length === 1 ? kept[0] + " is kept." :
+        kept.slice(0, -1).join(", ") + " and " + kept[kept.length - 1] + " are kept.";
+      var notes = '<div class="notes"><div class="muted">' + TICK + keptText + "</div>" +
+        (kinds.indexOf("plays") >= 0 ? '<div class="muted">' + HISTORY + "Resetting Play Count also clears the play history and Last Played.</div>" : "") +
+        '<div class="text-danger">' + WARNING + "This cannot be undone.</div></div>";
+
+      var title = kinds.length ? "Reset " + kinds.map(function (k) { return LABELS[k]; }).join(" and ") : "Reset";
+      var resetLabel = kinds.length === 2 ? "Reset both" : kinds.length ? "Reset " + LABELS[kinds[0]] : "Reset";
+
       return '<div class="stage"><div class="modal-dialog"><div class="modal-content">' +
-        '<div class="modal-header"><div class="modal-title">Reset Resume Time</div>' +
+        '<div class="modal-header"><div class="modal-title">' + title + "</div>" +
         '<button class="close" type="button" aria-label="Close">×</button></div>' +
-        '<div class="modal-body"><p style="margin:0 0 0.5rem">Set Resume Time to 0 for:</p>' +
-        check("radio", "all", "All scenes", !tags) +
-        check("radio", "tags", "Scenes with tags", !!tags) +
-        options +
-        panel(summary) +
-        '<div class="notes"><div class="kept">' + TICK + "Play Count and Play Duration are kept.</div>" +
-        '<div class="text-danger">' + WARNING + "This cannot be undone.</div></div></div>" +
+        '<div class="modal-body"><div class="section-label">What to reset</div>' + cards +
+        '<div class="section-label">Which scenes</div>' + segmented(["All scenes", "Scenes with tags"], d.tags ? 1 : 0) +
+        tagOptions + summary + notes + "</div>" +
         '<div class="modal-footer">' + button("btn-secondary", "Cancel") +
-        button("btn-danger", "Reset", resetDisabled) + "</div>" +
+        button("btn-danger", resetLabel, d.disabled) + "</div>" +
         "</div></div></div>";
     }
 
+    var EVERY = "Every scene in the library";
     var states = [
       ["Checking compatibility on load", row(description, button("btn-secondary", "Checking…", true))],
-      ["Ready", row(description, choose)],
-      ["Dialog: all scenes, counting", dialog(null, ["…", "Counting scenes…", "Every scene with a resume time"]), true],
-      ["Dialog: all scenes", dialog(null, ["248", "scenes will be reset to 0", "Every scene with a resume time", true]), true],
-      ["Dialog: scenes with tags, none chosen yet", dialog([], ["–", "Choose at least one tag", "The scenes are counted when a tag is chosen."], false, true), true],
-      ["Dialog: one tag", dialog(["Virtual Reality"], ["37", "scenes will be reset to 0", "Tagged Virtual Reality, with a resume time", true]), true],
-      ["Dialog: two tags, all of them", dialog(["Virtual Reality", "180°"], ["1", "scene will be reset to 0", "Tagged Virtual Reality and 180°, with a resume time", true], true), true],
-      ["Dialog: nothing to reset", dialog(["Virtual Reality"], ["0", "Nothing to reset", "No scene tagged Virtual Reality has a resume time."], false, true), true],
-      ["Dialog: count failed", dialog(null, ["?", "Could not count the scenes", "Failed to fetch.", false, true]), true],
+      ["Ready", row(description, options)],
+      ["Dialog: Resume Time, all scenes, counting", dialog({ kinds: ["resume"], counts: "counting", scope: EVERY }), true],
+      ["Dialog: Resume Time, all scenes", dialog({ kinds: ["resume"], counts: { resume: 248 }, scope: EVERY }), true],
+      ["Dialog: both, all scenes", dialog({ kinds: ["resume", "plays"], counts: { resume: 248, plays: 1 }, scope: EVERY }), true],
+      ["Dialog: Play Count only, one tag", dialog({ kinds: ["plays"], tags: ["Virtual Reality"], counts: { plays: 37 }, scope: "Scenes tagged Virtual Reality" }), true],
+      ["Dialog: nothing chosen to reset", dialog({ kinds: [], message: ["–", "Choose what to reset", "Turn on Resume Time, Play Count or both."], disabled: true }), true],
+      ["Dialog: scenes with tags, none chosen yet", dialog({ kinds: ["resume"], tags: [], message: ["–", "Choose at least one tag", "The scenes are counted when a tag is chosen."], disabled: true }), true],
+      ["Dialog: both, two tags, all of them", dialog({ kinds: ["resume", "plays"], tags: ["Virtual Reality", "180°"], matchAll: true, counts: { resume: 12, plays: 0 }, scope: "Scenes tagged Virtual Reality and 180°" }), true],
+      ["Dialog: nothing to reset", dialog({ kinds: ["resume"], tags: ["Virtual Reality"], counts: { resume: 0 }, scope: "Scenes tagged Virtual Reality", disabled: true }), true],
+      ["Dialog: count failed", dialog({ kinds: ["resume"], message: ["?", "Could not count the scenes", "Failed to fetch.", true] }), true],
       ["Finding the scenes to reset", row("Finding scenes to reset…", button("btn-secondary", "Resetting…", true))],
-      ["Resetting, in batches of 50", row("Reset 150 of 248 scenes…", button("btn-secondary", "Resetting…", true))],
-      ["Done, every scene", row('<span class="text-success">Resume Time reset on 248 scenes.</span>', choose)],
-      ["Done, with tags", row('<span class="text-success">Resume Time reset on 37 scenes tagged Virtual Reality.</span>', choose)],
-      ["Done, one scene", row('<span class="text-success">Resume Time reset on 1 scene.</span>', choose)],
+      ["Resetting, in batches of 50", row("Resetting Resume Time: 150 of 248 scenes…", button("btn-secondary", "Resetting…", true))],
+      ["Done, Resume Time on every scene", row('<span class="text-success">Resume Time reset on 248 scenes.</span>', options)],
+      ["Done, both, one had nothing to reset", row('<span class="text-success">Resume Time reset on 248 scenes. Play Count had nothing to reset.</span>', options)],
+      ["Done, both, with tags", row('<span class="text-success">Scenes tagged Virtual Reality: Resume Time reset on 37 scenes and Play Count reset on 1 scene.</span>', options)],
       ["Incompatible, Stash older than v0.27.0", row(
-        errorText(INCOMPATIBLE + " Stash does not provide sceneResetActivity, which came in v0.27.0"),
-        button("btn-secondary", "Choose scenes…", true)
+        errorText(INCOMPATIBLE + " Stash does not provide sceneResetActivity and sceneResetPlayCount, which came in v0.27.0"),
+        button("btn-secondary", "Options…", true)
       )],
       ["Incompatible, Stash not responding", row(
         errorText(INCOMPATIBLE + " Failed to fetch"),
-        button("btn-secondary", "Choose scenes…", true)
+        button("btn-secondary", "Options…", true)
       )],
       ["Reset failed before any scene changed", row(
-        errorText("Reset failed. Database is locked"),
-        choose
+        errorText("Resume Time reset failed. Database is locked"),
+        options
       )],
       ["Reset stopped partway", row(
-        errorText("Reset stopped after 150 of 248 scenes. Database is locked. Run the reset again with the same choice to reset the rest"),
-        choose
+        errorText("Resume Time reset stopped after 150 of 248 scenes. Database is locked. Play Count was not reset. Run the reset again with the same choice to reset the rest"),
+        options
+      )],
+      ["Second reset failed after the first finished", row(
+        errorText("Resume Time was reset on 248 scenes. Play Count reset failed. Database is locked. Run the reset again with the same choice to reset the rest"),
+        options
       )],
       ["Plugin crashed while rendering", '<div class="alert alert-danger" role="alert">' +
-        '<p style="margin: 0">Reset resume time failed and was disabled so Stash can keep working.</p>' +
+        '<p style="margin: 0">Reset resume time and play count failed and was disabled so Stash can keep working.</p>' +
         '<p style="margin: 0.5rem 0 0; font-size: 0.875rem; overflow-wrap: anywhere">Cannot read properties of undefined (reading \'Setting\').</p>' +
         '<p style="margin: 0.5rem 0 0">Report this to the plugin developer on <a href="https://github.com/plugvr-studio/stash-plugins/issues" target="_blank" rel="noopener noreferrer" style="color: inherit; font-weight: 600; text-decoration: underline">GitHub</a>.</p>' +
         "</div>"]
