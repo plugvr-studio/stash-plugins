@@ -556,38 +556,133 @@
       return count.key === key ? count : { state: "counting" };
     }
 
-    function countLine(scope, count) {
-      const style = { margin: "0.85rem 0 0.75rem" };
+    const MUTED = "var(--bs-secondary-color, #bfccd6)";
+
+    function capitalised(text) {
+      return text.charAt(0).toUpperCase() + text.slice(1);
+    }
+
+    // The panel above the Reset button: the number of scenes the reset will
+    // change, large, and what it covers. Always two lines of text, so the
+    // dialog keeps its height while the number is counted again.
+    function summaryPanel(scope, count) {
+      const covered = isTagScope(scope) && tagIds(scope).length
+        ? capitalised(tagsPhrase(scope)) + ", with a resume time"
+        : "Every scene with a resume time";
+      let number = "";
+      let title = "";
+      let detail = covered;
+      let titleClass;
       if (count.state === "none") {
-        return e("p", { style: style }, "Choose at least one tag.");
+        number = "–";
+        title = "Choose at least one tag";
+        detail = "The scenes are counted when a tag is chosen.";
+      } else if (count.state === "counting") {
+        number = "…";
+        title = "Counting scenes…";
+      } else if (count.state === "failed") {
+        number = "?";
+        title = "Could not count the scenes";
+        titleClass = "text-danger";
+        detail = sentence(count.message || "Stash returned an error.");
+      } else if (count.value === 0) {
+        number = "0";
+        title = "Nothing to reset";
+        detail = isTagScope(scope)
+          ? "No scene " + tagsPhrase(scope) + " has a resume time."
+          : "No scene has a resume time.";
+      } else {
+        number = count.value.toLocaleString();
+        title = count.value === 1 ? "scene will be reset to 0" : "scenes will be reset to 0";
       }
-      if (count.state === "counting") {
-        return e("p", { style: style }, "Counting scenes…");
-      }
-      if (count.state === "failed") {
-        return e(
-          "p",
-          { className: "text-danger", style: style },
-          sentence(("Could not count the scenes. " + count.message).trim())
-        );
-      }
-      if (count.value === 0) {
-        return e(
-          "p",
-          { style: style },
-          isTagScope(scope)
-            ? "No scene " + tagsPhrase(scope) + " has a resume time."
-            : "No scene has a resume time."
-        );
-      }
+      const settled = count.state === "ready" && count.value > 0;
       return e(
-        "p",
-        { style: style },
-        e("strong", null, sceneCountLabel(count.value)),
-        isTagScope(scope)
-          ? " " + tagsPhrase(scope) + (count.value === 1 ? " has" : " have") +
-              " a resume time and will be reset to 0."
-          : (count.value === 1 ? " has" : " have") + " a resume time and will be reset to 0."
+        "div",
+        {
+          className: "reset-resume-summary",
+          role: "status",
+          style: {
+            display: "flex",
+            alignItems: "center",
+            gap: "1rem",
+            margin: "1rem 0 0.85rem",
+            padding: "0.75rem 1rem",
+            border: "1px solid var(--bs-border-color, #394b59)",
+            borderRadius: "0.375rem",
+            background: "rgba(0, 0, 0, 0.18)",
+          },
+        },
+        e(
+          "div",
+          {
+            style: {
+              minWidth: "2.5rem",
+              textAlign: "center",
+              fontSize: "2rem",
+              fontWeight: 600,
+              lineHeight: 1,
+              fontVariantNumeric: "tabular-nums",
+              color: settled ? "inherit" : MUTED,
+            },
+          },
+          number
+        ),
+        e(
+          "div",
+          { style: { minWidth: 0 } },
+          e("div", { className: titleClass, style: { fontWeight: 500 } }, title),
+          e(
+            "div",
+            { style: { marginTop: "0.15rem", fontSize: "0.8125rem", color: MUTED } },
+            detail
+          )
+        )
+      );
+    }
+
+    // Small line icons in the text colour: a tick and a warning triangle.
+    function icon(kind) {
+      const shapes =
+        kind === "tick"
+          ? [e("polyline", { key: "t", points: "3,8.5 6.5,12 13,4.5" })]
+          : [
+              e("path", { key: "t", d: "M8 1.75 L14.75 13.75 H1.25 Z" }),
+              e("line", { key: "l", x1: 8, y1: 6.25, x2: 8, y2: 9.25 }),
+              e("line", { key: "d", x1: 8, y1: 11.5, x2: 8, y2: 11.6 }),
+            ];
+      return e(
+        "svg",
+        {
+          viewBox: "0 0 16 16",
+          width: 14,
+          height: 14,
+          "aria-hidden": true,
+          fill: "none",
+          stroke: "currentColor",
+          strokeWidth: 1.75,
+          strokeLinecap: "round",
+          strokeLinejoin: "round",
+          style: { flex: "none" },
+        },
+        shapes
+      );
+    }
+
+    function notes() {
+      const line = { display: "flex", alignItems: "center", gap: "0.5rem" };
+      return e(
+        "div",
+        { style: { fontSize: "0.875rem" } },
+        e("div", { style: Object.assign({ color: MUTED }, line) }, icon("tick"), CONFIRM_KEPT),
+        e(
+          "div",
+          {
+            className: "text-danger",
+            style: Object.assign({ fontWeight: 600, marginTop: "0.3rem" }, line),
+          },
+          icon("warning"),
+          CONFIRM_WARNING
+        )
       );
     }
 
@@ -653,17 +748,8 @@
           isTagScope(scope), function () { update({ mode: "tags" }); },
           { disabled: !TagSelect }),
         tagOptions,
-        countLine(scope, count),
-        e(
-          "ul",
-          { style: { margin: 0, paddingLeft: "1.25rem" } },
-          e("li", null, CONFIRM_KEPT),
-          e(
-            "li",
-            { className: "text-danger", style: { fontWeight: 600, marginTop: "0.35rem" } },
-            CONFIRM_WARNING
-          )
-        )
+        summaryPanel(scope, count),
+        notes()
       );
 
       const canReset =

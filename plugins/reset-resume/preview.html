@@ -68,7 +68,23 @@
       border-bottom-left-radius: 0.3rem;
       border-bottom-right-radius: 0.3rem;
     }
-    .modal-body p.count { margin: 0.85rem 0 0.75rem; }
+    .summary {
+      display: flex; align-items: center; gap: 1rem; margin: 1rem 0 0.85rem;
+      padding: 0.75rem 1rem; border: 1px solid #394b59; border-radius: 0.375rem;
+      background: rgba(0, 0, 0, 0.18);
+    }
+    .summary .number {
+      min-width: 2.5rem; text-align: center; font-size: 2rem; font-weight: 600;
+      line-height: 1; font-variant-numeric: tabular-nums; color: #bfccd6;
+    }
+    .summary .number.settled { color: inherit; }
+    .summary .title { font-weight: 500; }
+    .summary .detail { margin-top: 0.15rem; font-size: 0.8125rem; color: #bfccd6; }
+    .notes { font-size: 0.875rem; }
+    .notes > div { display: flex; align-items: center; gap: 0.5rem; }
+    .notes .kept { color: #bfccd6; }
+    .notes .text-danger { font-weight: 600; margin-top: 0.3rem; }
+    .notes svg { flex: none; }
     .form-check { display: block; padding-left: 1.25rem; position: relative; margin: 0.15rem 0; }
     .form-check-inline { display: inline-flex; align-items: center; margin-right: 0.75rem; }
     .form-check-input { position: absolute; margin: 0.3rem 0 0 -1.25rem; }
@@ -158,8 +174,18 @@
         '<label class="form-check-label" for="' + id + '">' + label + "</label></div>";
     }
 
+    var TICK = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="3,8.5 6.5,12 13,4.5"/></svg>';
+    var WARNING = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.75 L14.75 13.75 H1.25 Z"/><line x1="8" y1="6.25" x2="8" y2="9.25"/><line x1="8" y1="11.5" x2="8" y2="11.6"/></svg>';
+
+    // summary: [number, title, detail, settled, title in red].
+    function panel(summary) {
+      return '<div class="summary"><div class="number' + (summary[3] ? " settled" : "") + '">' + summary[0] + "</div>" +
+        '<div><div class="title' + (summary[4] ? " text-danger" : "") + '">' + summary[1] + "</div>" +
+        '<div class="detail">' + summary[2] + "</div></div></div>";
+    }
+
     // tags: null for "All scenes", else the chosen tag names.
-    function dialog(tags, countHtml, matchAll, resetDisabled) {
+    function dialog(tags, summary, matchAll, resetDisabled) {
       var options = "";
       if (tags) {
         options = '<div class="tag-options"><div class="tag-select" style="margin-top:0">' +
@@ -180,10 +206,9 @@
         check("radio", "all", "All scenes", !tags) +
         check("radio", "tags", "Scenes with tags", !!tags) +
         options +
-        '<p class="count">' + countHtml + "</p><ul>" +
-        "<li>Play Count and Play Duration are kept.</li>" +
-        '<li class="text-danger">This cannot be undone.</li>' +
-        "</ul></div>" +
+        panel(summary) +
+        '<div class="notes"><div class="kept">' + TICK + "Play Count and Play Duration are kept.</div>" +
+        '<div class="text-danger">' + WARNING + "This cannot be undone.</div></div></div>" +
         '<div class="modal-footer">' + button("btn-secondary", "Cancel") +
         button("btn-danger", "Reset", resetDisabled) + "</div>" +
         "</div></div></div>";
@@ -192,13 +217,13 @@
     var states = [
       ["Checking compatibility on load", row(description, button("btn-secondary", "Checking…", true))],
       ["Ready", row(description, choose)],
-      ["Dialog: all scenes, counting", dialog(null, "Counting scenes…"), true],
-      ["Dialog: all scenes", dialog(null, "<strong>248 scenes</strong> have a resume time and will be reset to 0."), true],
-      ["Dialog: scenes with tags, none chosen yet", dialog([], "Choose at least one tag.", false, true), true],
-      ["Dialog: one tag", dialog(["Virtual Reality"], "<strong>37 scenes</strong> tagged Virtual Reality have a resume time and will be reset to 0."), true],
-      ["Dialog: two tags, all of them", dialog(["Virtual Reality", "180°"], "<strong>1 scene</strong> tagged Virtual Reality and 180° has a resume time and will be reset to 0.", true), true],
-      ["Dialog: nothing to reset", dialog(["Virtual Reality"], "No scene tagged Virtual Reality has a resume time.", false, true), true],
-      ["Dialog: count failed", dialog(null, '<span class="text-danger">Could not count the scenes. Failed to fetch.</span>'), true],
+      ["Dialog: all scenes, counting", dialog(null, ["…", "Counting scenes…", "Every scene with a resume time"]), true],
+      ["Dialog: all scenes", dialog(null, ["248", "scenes will be reset to 0", "Every scene with a resume time", true]), true],
+      ["Dialog: scenes with tags, none chosen yet", dialog([], ["–", "Choose at least one tag", "The scenes are counted when a tag is chosen."], false, true), true],
+      ["Dialog: one tag", dialog(["Virtual Reality"], ["37", "scenes will be reset to 0", "Tagged Virtual Reality, with a resume time", true]), true],
+      ["Dialog: two tags, all of them", dialog(["Virtual Reality", "180°"], ["1", "scene will be reset to 0", "Tagged Virtual Reality and 180°, with a resume time", true], true), true],
+      ["Dialog: nothing to reset", dialog(["Virtual Reality"], ["0", "Nothing to reset", "No scene tagged Virtual Reality has a resume time."], false, true), true],
+      ["Dialog: count failed", dialog(null, ["?", "Could not count the scenes", "Failed to fetch.", false, true]), true],
       ["Finding the scenes to reset", row("Finding scenes to reset…", button("btn-secondary", "Resetting…", true))],
       ["Resetting, in batches of 50", row("Reset 150 of 248 scenes…", button("btn-secondary", "Resetting…", true))],
       ["Done, every scene", row('<span class="text-success">Resume Time reset on 248 scenes.</span>', choose)],
