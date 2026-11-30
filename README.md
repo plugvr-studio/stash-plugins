@@ -9,7 +9,7 @@ and 3S.
 | Plugin | What it does | Requires |
 |--------|--------------|----------|
 | [Pair QR](plugins/pair-qr) | Shows the server API key as a QR code containing the Stash URL and key, so a mobile or VR app can pair by scanning it. The text in the code can be edited. | Stash v0.27.0 |
-| [Reset resume time](plugins/reset-resume) | Sets Resume Time to 0 for every scene. Play Count and Play Duration stay unchanged. | Stash v0.27.0 |
+| [Reset resume time](plugins/reset-resume) | Sets Resume Time to 0 for every scene, or only for scenes with chosen tags. Play Count and Play Duration stay unchanged. | Stash v0.27.0 |
 
 ## Screenshots
 
@@ -24,7 +24,8 @@ To scan it with PlugVR, follow the [setup guide](https://plugvr.app/setup#qr-plu
 
 ### Reset resume time
 
-In **Settings → Tools**. It asks for confirmation before it runs.
+In **Settings → Tools**. **Choose scenes…** opens a dialog: reset every scene, or only scenes with the tags you pick.
+The dialog shows how many scenes will be reset before you confirm.
 
 <img src="docs/screenshots/reset-resume-setting.png" width="770" alt="The Reset resume time row in Settings → Tools, with a Reset button">
 

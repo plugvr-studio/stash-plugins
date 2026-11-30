@@ -1,10 +1,18 @@
 # Reset resume time
 
 A [Stash](https://stashapp.cc) UI plugin that sets Resume Time to 0 for every
-scene. Play Count and Play Duration stay unchanged.
+scene, or only for scenes with chosen tags. Play Count and Play Duration stay
+unchanged.
 
-The action appears in **Settings → Tools** and asks for confirmation before it
-runs. The reset cannot be undone.
+The action appears in **Settings → Tools**. **Choose scenes…** opens a dialog:
+
+- **All scenes**, or **Scenes with tags**, picked with Stash's own tag field.
+- With more than one tag: **Any of these tags** or **All of these tags**.
+- **Include sub-tags** (on by default): a tag also covers the tags under it.
+
+The dialog counts the scenes that have a resume time and will be reset, and the
+reset runs only after you select **Reset** there. It cannot be undone. The
+dialog remembers your last choice until the page is reloaded.
 
 <img src="../../docs/screenshots/reset-resume-setting.png" width="770" alt="The Reset resume time row in Settings → Tools, with a Reset button">
 

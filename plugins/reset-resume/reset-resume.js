@@ -153,15 +153,20 @@
       }
     `;
 
-    const RESUMED_SCENES_QUERY = `
-      query ResetResumeScenes {
-        findScenes(
-          scene_filter: { resume_time: { value: 0, modifier: GREATER_THAN } }
-          filter: { per_page: -1 }
-        ) {
+    const SCENE_IDS_QUERY = `
+      query ResetResumeScenes($scene_filter: SceneFilterType) {
+        findScenes(scene_filter: $scene_filter, filter: { per_page: -1 }) {
           scenes {
             id
           }
+        }
+      }
+    `;
+
+    const SCENE_COUNT_QUERY = `
+      query ResetResumeCount($scene_filter: SceneFilterType) {
+        findScenes(scene_filter: $scene_filter, filter: { per_page: 1 }) {
+          count
         }
       }
     `;
@@ -170,10 +175,20 @@
     // request that fails stops the run, so a failure leaves few scenes unknown.
     const BATCH_SIZE = 50;
 
-    const CONFIRM_QUESTION = "Reset Resume Time?";
-    const CONFIRM_EFFECT = "Confirming will reset resume time to 0 for every scene.";
+    // Wait after the last change in the dialog before counting the scenes.
+    const COUNT_DELAY_MS = 250;
+
+    const DIALOG_TITLE = "Reset Resume Time";
     const CONFIRM_KEPT = "Play Count and Play Duration are kept.";
     const CONFIRM_WARNING = "This cannot be undone.";
+
+    // Which scenes a reset covers. mode is "all" or "tags"; tags are the tags
+    // Stash's TagSelect returned ({ id, name, ... }).
+    const DEFAULT_SCOPE = { mode: "all", tags: [], matchAll: false, subTags: true };
+
+    function isTagScope(scope) {
+      return scope.mode === "tags";
+    }
 
     // Colours as Pair QR's stylesheet has them: a theme's own when it sets
     // them, else Stash's dark theme.
@@ -241,9 +256,9 @@
       return { client: client, gql: gql };
     }
 
-    function query(stash, text) {
+    function query(stash, text, variables) {
       return stash.client
-        .query({ query: stash.gql(text), fetchPolicy: "no-cache" })
+        .query({ query: stash.gql(text), variables: variables, fetchPolicy: "no-cache" })
         .then(function (result) {
           return result && result.data;
         });
@@ -271,8 +286,38 @@
       }
     }
 
-    async function resumedSceneIds(stash) {
-      const data = await query(stash, RESUMED_SCENES_QUERY);
+    function tagIds(scope) {
+      return scope.tags
+        .map(function (tag) {
+          return tag && tag.id;
+        })
+        .filter(function (id) {
+          return (typeof id === "string" && id !== "") || typeof id === "number";
+        })
+        .map(String);
+    }
+
+    // The scenes in scope that have a resume time, as a SceneFilterType. Stash
+    // ignores a tag criterion with no tags and returns every scene, so a tag
+    // scope without tags is an error here, never a reset of every scene.
+    function sceneFilter(scope) {
+      const filter = { resume_time: { value: 0, modifier: "GREATER_THAN" } };
+      if (isTagScope(scope)) {
+        const ids = tagIds(scope);
+        if (!ids.length) {
+          throw new Error("No tag is chosen.");
+        }
+        filter.tags = {
+          value: ids,
+          modifier: scope.matchAll && ids.length > 1 ? "INCLUDES_ALL" : "INCLUDES",
+          depth: scope.subTags ? -1 : 0,
+        };
+      }
+      return filter;
+    }
+
+    async function sceneIds(stash, scope) {
+      const data = await query(stash, SCENE_IDS_QUERY, { scene_filter: sceneFilter(scope) });
       const scenes = data && data.findScenes && data.findScenes.scenes;
       if (!Array.isArray(scenes)) {
         throw new Error("Stash did not return the list of scenes.");
@@ -284,6 +329,17 @@
         .filter(function (id) {
           return typeof id === "string" && id !== "";
         });
+    }
+
+    async function countScenes(scope) {
+      const data = await query(stashClient(), SCENE_COUNT_QUERY, {
+        scene_filter: sceneFilter(scope),
+      });
+      const count = data && data.findScenes && data.findScenes.count;
+      if (typeof count !== "number") {
+        throw new Error("Stash did not return the number of scenes.");
+      }
+      return count;
     }
 
     // One request that resets every scene in ids: s0, s1, ... are aliases of
@@ -348,13 +404,13 @@
       }
     }
 
-    // Resets every scene with a resume time, BATCH_SIZE at a time, and reports
-    // progress as (done, total). When a batch fails it throws an Error with
-    // done and total set; resetting is idempotent, so running it again
-    // finishes the rest.
-    async function resetAll(onProgress) {
+    // Resets every scene in scope with a resume time, BATCH_SIZE at a time,
+    // and reports progress as (done, total). When a batch fails it throws an
+    // Error with done and total set; resetting is idempotent, so running it
+    // again finishes the rest.
+    async function resetScenes(scope, onProgress) {
       const stash = stashClient();
-      const ids = await resumedSceneIds(stash);
+      const ids = await sceneIds(stash, scope);
       let done = 0;
       let attempted = [];
       try {
@@ -384,7 +440,33 @@
       return /[.!?…]$/.test(text) ? text : text + ".";
     }
 
-    // What the row says when resetAll fails. Scenes reset before a failed
+    // Which scenes a tag scope covers, after "scenes": "tagged Virtual
+    // Reality", "tagged VR or 3D", "tagged VR, 3D and 180°"; past three tags,
+    // "with any of 5 tags" or "with all 5 tags".
+    function tagsPhrase(scope) {
+      const names = scope.tags.map(function (tag) {
+        return (tag && tag.name) || "?";
+      });
+      if (names.length > 3) {
+        return scope.matchAll
+          ? "with all " + names.length + " tags"
+          : "with any of " + names.length + " tags";
+      }
+      if (names.length < 2) {
+        return "tagged " + names.join("");
+      }
+      const word = scope.matchAll ? " and " : " or ";
+      return "tagged " + names.slice(0, -1).join(", ") + word + names[names.length - 1];
+    }
+
+    function doneText(scope, count) {
+      return (
+        "Resume Time reset on " + sceneCountLabel(count) +
+        (isTagScope(scope) ? " " + tagsPhrase(scope) : "") + "."
+      );
+    }
+
+    // What the row says when resetScenes fails. Scenes reset before a failed
     // batch stay reset, so the text says how far it got.
     function failureText(err) {
       const text = errorText(err, "Stash returned an error.");
@@ -392,17 +474,250 @@
       if (err && typeof err.done === "number" && err.done > 0) {
         return (
           "Reset stopped after " + err.done + " of " + sceneCountLabel(err.total) +
-          ". " + cause + " Select Reset again to reset the rest."
+          ". " + cause + " Run the reset again with the same choice to reset the rest."
         );
       }
       return "Reset failed. " + cause;
+    }
+
+    function button(className, label, onClick, disabled) {
+      return e(
+        "button",
+        {
+          type: "button",
+          className: "btn " + className,
+          onClick: onClick || undefined,
+          disabled: disabled,
+        },
+        label
+      );
+    }
+
+    // A Bootstrap radio button or checkbox with its label.
+    function choice(type, name, id, label, checked, onChange, extra) {
+      const options = extra || {};
+      return e(
+        "div",
+        { className: "form-check" + (options.inline ? " form-check-inline" : "") },
+        e("input", {
+          className: "form-check-input",
+          type: type,
+          name: name,
+          id: id,
+          checked: checked,
+          disabled: options.disabled,
+          onChange: function (event) {
+            onChange(event.target.checked);
+          },
+        }),
+        e("label", { className: "form-check-label", htmlFor: id }, label)
+      );
+    }
+
+    // The number of scenes the reset will change, counted again a moment
+    // after each change. { state: "none" | "counting" | "ready" | "failed" }.
+    // A count is kept with the choice it was made for, so a changed choice
+    // shows "counting" at once, never the previous choice's number.
+    function useSceneCount(scope) {
+      const tagKey = tagIds(scope).join(",");
+      const key = [scope.mode, tagKey, scope.matchAll, scope.subTags].join("|");
+      const [count, setCount] = React.useState({ key: "" });
+      React.useEffect(
+        function () {
+          if (isTagScope(scope) && !tagKey) {
+            return undefined;
+          }
+          let cancelled = false;
+          const timer = setTimeout(function () {
+            countScenes(scope).then(
+              function (value) {
+                if (!cancelled) {
+                  setCount({ key: key, state: "ready", value: value });
+                }
+              },
+              function (err) {
+                if (!cancelled) {
+                  setCount({ key: key, state: "failed", message: errorText(err, "") });
+                }
+              }
+            );
+          }, COUNT_DELAY_MS);
+          return function () {
+            cancelled = true;
+            clearTimeout(timer);
+          };
+        },
+        // scope is a new object on every change; key is what it holds.
+        [key]
+      );
+      if (isTagScope(scope) && !tagKey) {
+        return { state: "none" };
+      }
+      return count.key === key ? count : { state: "counting" };
+    }
+
+    function countLine(scope, count) {
+      const style = { margin: "0.85rem 0 0.75rem" };
+      if (count.state === "none") {
+        return e("p", { style: style }, "Choose at least one tag.");
+      }
+      if (count.state === "counting") {
+        return e("p", { style: style }, "Counting scenes…");
+      }
+      if (count.state === "failed") {
+        return e(
+          "p",
+          { className: "text-danger", style: style },
+          sentence(("Could not count the scenes. " + count.message).trim())
+        );
+      }
+      if (count.value === 0) {
+        return e(
+          "p",
+          { style: style },
+          isTagScope(scope)
+            ? "No scene " + tagsPhrase(scope) + " has a resume time."
+            : "No scene has a resume time."
+        );
+      }
+      return e(
+        "p",
+        { style: style },
+        e("strong", null, sceneCountLabel(count.value)),
+        isTagScope(scope)
+          ? " " + tagsPhrase(scope) + (count.value === 1 ? " has" : " have") +
+              " a resume time and will be reset to 0."
+          : (count.value === 1 ? " has" : " have") + " a resume time and will be reset to 0."
+      );
+    }
+
+    // The dialog that opens from the settings row: which scenes to reset, how
+    // many that is, and the Reset button. initialScope is the last choice;
+    // onCancel and onReset are given the choice the dialog ends with.
+    function ResetDialog(props) {
+      const [scope, setScope] = React.useState(props.initialScope);
+      const count = useSceneCount(scope);
+      const TagSelect = pluginComponent(PluginApi.components, "TagSelect");
+
+      function update(changes) {
+        setScope(function (current) {
+          return Object.assign({}, current, changes);
+        });
+      }
+
+      const tagOptions = isTagScope(scope) && TagSelect
+        ? e(
+            "div",
+            { style: { margin: "0.5rem 0 0 1.5rem" } },
+            e(TagSelect, {
+              isMulti: true,
+              creatable: false,
+              // Stash's dialog body scrolls and would clip the menu; Stash's
+              // own dialogs show it above the page the same way.
+              menuPortalTarget: document.body,
+              values: scope.tags,
+              onSelect: function (items) {
+                update({ tags: Array.isArray(items) ? items : [] });
+              },
+            }),
+            scope.tags.length > 1
+              ? e(
+                  "div",
+                  { style: { marginTop: "0.5rem" } },
+                  choice("radio", "reset-resume-match", "reset-resume-match-any",
+                    "Any of these tags", !scope.matchAll,
+                    function () { update({ matchAll: false }); }, { inline: true }),
+                  choice("radio", "reset-resume-match", "reset-resume-match-all",
+                    "All of these tags", scope.matchAll,
+                    function () { update({ matchAll: true }); }, { inline: true })
+                )
+              : null,
+            e(
+              "div",
+              { style: { marginTop: "0.5rem" } },
+              choice("checkbox", "reset-resume-sub-tags", "reset-resume-sub-tags",
+                "Include sub-tags", scope.subTags,
+                function (checked) { update({ subTags: checked }); })
+            )
+          )
+        : null;
+
+      const body = e(
+        React.Fragment,
+        null,
+        e("p", { style: { margin: "0 0 0.5rem" } }, "Set Resume Time to 0 for:"),
+        choice("radio", "reset-resume-scope", "reset-resume-scope-all", "All scenes",
+          !isTagScope(scope), function () { update({ mode: "all" }); }),
+        choice("radio", "reset-resume-scope", "reset-resume-scope-tags",
+          TagSelect ? "Scenes with tags" : "Scenes with tags (Stash's tag picker is not available here)",
+          isTagScope(scope), function () { update({ mode: "tags" }); },
+          { disabled: !TagSelect }),
+        tagOptions,
+        countLine(scope, count),
+        e(
+          "ul",
+          { style: { margin: 0, paddingLeft: "1.25rem" } },
+          e("li", null, CONFIRM_KEPT),
+          e(
+            "li",
+            { className: "text-danger", style: { fontWeight: 600, marginTop: "0.35rem" } },
+            CONFIRM_WARNING
+          )
+        )
+      );
+
+      const canReset =
+        !(isTagScope(scope) && !tagIds(scope).length) &&
+        !(count.state === "ready" && count.value === 0);
+      function cancel() {
+        props.onCancel(scope);
+      }
+
+      const cancelButton = button("btn-secondary", "Cancel", cancel);
+      const resetButton = button(
+        "btn-danger",
+        "Reset",
+        function () {
+          props.onReset(scope);
+        },
+        !canReset
+      );
+
+      const Modal = bootstrap("Modal");
+      const Header = Modal && pluginComponent(Modal, "Header");
+      const Title = Modal && pluginComponent(Modal, "Title");
+      const Body = Modal && pluginComponent(Modal, "Body");
+      const Footer = Modal && pluginComponent(Modal, "Footer");
+      if (!Modal || !Header || !Title || !Body || !Footer) {
+        return e(
+          "div",
+          { role: "dialog", "aria-label": DIALOG_TITLE },
+          e("p", { style: { margin: "0 0 0.75rem", fontWeight: 600 } }, DIALOG_TITLE),
+          body,
+          e(
+            "div",
+            { className: "d-flex", style: { gap: "0.5rem", marginTop: "0.75rem" } },
+            cancelButton,
+            resetButton
+          )
+        );
+      }
+      return e(
+        Modal,
+        { show: true, onHide: cancel },
+        e(Header, { closeButton: true }, e(Title, null, DIALOG_TITLE)),
+        e(Body, null, body),
+        e(Footer, null, cancelButton, resetButton)
+      );
     }
 
     function ResetResumeRow() {
       // checking, ready, working, done, incompatible, failed
       const [state, setState] = React.useState("checking");
       const [message, setMessage] = React.useState("");
-      const [confirming, setConfirming] = React.useState(false);
+      const [dialogOpen, setDialogOpen] = React.useState(false);
+      // The last choice in the dialog, offered again when it next opens.
+      const [scope, setScope] = React.useState(DEFAULT_SCOPE);
 
       function show(nextState, nextMessage) {
         if (nextMessage !== undefined) {
@@ -430,17 +745,24 @@
         };
       }, []);
 
-      function openConfirm() {
-        setConfirming(true);
+      function openDialog() {
+        setDialogOpen(true);
       }
 
-      function closeConfirm() {
-        setConfirming(false);
+      function closeDialog() {
+        setDialogOpen(false);
       }
 
-      async function onReset() {
-        closeConfirm();
-        show("working", "Finding scenes with a resume time…");
+      function onCancel(chosen) {
+        setScope(chosen);
+        closeDialog();
+      }
+
+      // Catches its own failures and shows them in the row.
+      async function onReset(chosen) {
+        closeDialog();
+        setScope(chosen);
+        show("working", "Finding scenes to reset…");
         try {
           await checkCompatibility();
         } catch (err) {
@@ -448,29 +770,16 @@
           return;
         }
         try {
-          const count = await resetAll(function (done, total) {
+          const count = await resetScenes(chosen, function (done, total) {
             show("working", "Reset " + done + " of " + sceneCountLabel(total) + "…");
           });
-          show("done", "Resume Time reset on " + sceneCountLabel(count) + ".");
+          show("done", doneText(chosen, count));
         } catch (err) {
           show("failed", failureText(err));
         }
       }
 
-      // onReset catches its own failures and shows them in the row.
-      function button(className, label, onClick, disabled) {
-        return e(
-          "button",
-          {
-            type: "button",
-            className: "btn " + className,
-            onClick: onClick || undefined,
-            disabled: disabled,
-          },
-          label
-        );
-      }
-
+      const label = "Choose scenes…";
       let subHeading;
       let actions;
       if (state === "incompatible") {
@@ -478,7 +787,7 @@
           "This extension is not compatible with this Stash version, or the Stash instance or database is not responding as expected. Nothing was changed." +
             (message ? " " + message : "")
         );
-        actions = button("btn-danger", "Reset", null, true);
+        actions = button("btn-secondary", label, null, true);
       } else {
         if (state === "done") {
           subHeading = e("span", { className: "text-success" }, message);
@@ -487,60 +796,13 @@
         } else if (state === "working" && message) {
           subHeading = message;
         } else {
-          subHeading = "Set Resume Time to 0 for every scene.";
+          subHeading = "Set Resume Time to 0 for every scene, or for scenes with chosen tags.";
         }
         actions = button(
-          "btn-danger",
-          state === "checking"
-            ? "Checking…"
-            : state === "working"
-              ? "Resetting…"
-              : "Reset",
-          openConfirm,
-          state === "checking" || state === "working" || confirming
-        );
-      }
-
-      function confirmDialog() {
-        const cancelButton = button("btn-secondary", "Cancel", closeConfirm);
-        const resetButton = button("btn-danger", "Reset", onReset);
-        const message = e("p", { style: { margin: "0 0 0.75rem" } }, CONFIRM_EFFECT);
-        const details = e(
-          "ul",
-          { style: { margin: 0, paddingLeft: "1.25rem" } },
-          e("li", null, CONFIRM_KEPT),
-          e(
-            "li",
-            { className: "text-danger", style: { fontWeight: 600, marginTop: "0.35rem" } },
-            CONFIRM_WARNING
-          )
-        );
-        const Modal = bootstrap("Modal");
-        const Header = Modal && pluginComponent(Modal, "Header");
-        const Title = Modal && pluginComponent(Modal, "Title");
-        const Body = Modal && pluginComponent(Modal, "Body");
-        const Footer = Modal && pluginComponent(Modal, "Footer");
-        if (!Modal || !Header || !Title || !Body || !Footer) {
-          return e(
-            "div",
-            { role: "dialog", "aria-label": CONFIRM_QUESTION },
-            e("p", { style: { margin: "0 0 0.75rem" } }, CONFIRM_QUESTION),
-            message,
-            details,
-            e(
-              "div",
-              { className: "d-flex", style: { gap: "0.5rem" } },
-              cancelButton,
-              resetButton
-            )
-          );
-        }
-        return e(
-          Modal,
-          { show: true, onHide: closeConfirm },
-          e(Header, { closeButton: true }, e(Title, null, CONFIRM_QUESTION)),
-          e(Body, null, message, details),
-          e(Footer, null, cancelButton, resetButton)
+          "btn-secondary",
+          state === "checking" ? "Checking…" : state === "working" ? "Resetting…" : label,
+          openDialog,
+          state === "checking" || state === "working" || dialogOpen
         );
       }
 
@@ -548,7 +810,9 @@
         React.Fragment,
         null,
         settingRow("reset-resume", "Reset resume time", subHeading, actions),
-        confirming ? confirmDialog() : null
+        dialogOpen
+          ? e(ResetDialog, { initialScope: scope, onCancel: onCancel, onReset: onReset })
+          : null
       );
     }
 

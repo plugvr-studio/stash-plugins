@@ -41,7 +41,7 @@
       color: #bfccd6;
     }
     .stage { display: flex; justify-content: flex-start; }
-    .modal-dialog { width: auto; max-width: 500px; margin: 0; }
+    .modal-dialog { width: 500px; max-width: 100%; margin: 0; }
     .modal-content { background: transparent; }
     .modal-header, .modal-body, .modal-footer { background: #30404d; color: #f5f8fa; }
     .modal-header {
@@ -68,6 +68,19 @@
       border-bottom-left-radius: 0.3rem;
       border-bottom-right-radius: 0.3rem;
     }
+    .modal-body p.count { margin: 0.85rem 0 0.75rem; }
+    .form-check { display: block; padding-left: 1.25rem; position: relative; margin: 0.15rem 0; }
+    .form-check-inline { display: inline-flex; align-items: center; margin-right: 0.75rem; }
+    .form-check-input { position: absolute; margin: 0.3rem 0 0 -1.25rem; }
+    .form-check-inline .form-check-input { position: static; margin: 0 0.3rem 0 -1.25rem; }
+    .tag-options { margin: 0.5rem 0 0 1.5rem; }
+    .tag-options > div { margin-top: 0.5rem; }
+    .tag-select {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem;
+      min-height: 38px; padding: 0.2rem 0.5rem; border-radius: 0.25rem;
+      background: #394b59; color: #bfccd6;
+    }
+    .tag-chip { background: #5c7080; color: #fff; border-radius: 0.2rem; padding: 0.05rem 0.4rem; font-size: 0.85rem; }
     .close { background: transparent; border: 0; color: #f5f8fa; font-size: 1.5rem; line-height: 1; cursor: pointer; }
     .btn {
       border-radius: 0.25rem;
@@ -109,7 +122,7 @@
 <body>
   <main>
     <h1>Reset resume time</h1>
-    <p class="lead">The settings row keeps its description. Reset opens a separate confirmation dialog.</p>
+    <p class="lead">The settings row opens a dialog that chooses the scenes. Only the dialog has the red Reset button.</p>
     <div id="states"></div>
   </main>
   <script>
@@ -135,42 +148,77 @@
       );
     }
 
-    var reset = button("btn-danger", "Reset");
-    var description = "Set Resume Time to 0 for every scene.";
-    var dialog =
-      '<div class="stage"><div class="modal-dialog"><div class="modal-content">' +
-      '<div class="modal-header"><div class="modal-title">Reset Resume Time?</div>' +
-      '<button class="close" type="button" aria-label="Close">×</button></div>' +
-      '<div class="modal-body"><p>Confirming will reset resume time to 0 for every scene.</p><ul>' +
-      "<li>Play Count and Play Duration are kept.</li>" +
-      '<li class="text-danger">This cannot be undone.</li>' +
-      "</ul></div>" +
-      '<div class="modal-footer">' + button("btn-secondary", "Cancel") + reset + "</div>" +
-      "</div></div></div>";
+    var choose = button("btn-secondary", "Choose scenes…");
+    var description = "Set Resume Time to 0 for every scene, or for scenes with chosen tags.";
+
+    function check(type, id, label, checked, inline, disabled) {
+      return '<div class="form-check' + (inline ? " form-check-inline" : "") + '">' +
+        '<input class="form-check-input" type="' + type + '" id="' + id + '"' +
+        (checked ? " checked" : "") + (disabled ? " disabled" : "") + ">" +
+        '<label class="form-check-label" for="' + id + '">' + label + "</label></div>";
+    }
+
+    // tags: null for "All scenes", else the chosen tag names.
+    function dialog(tags, countHtml, matchAll, resetDisabled) {
+      var options = "";
+      if (tags) {
+        options = '<div class="tag-options"><div class="tag-select" style="margin-top:0">' +
+          (tags.length
+            ? tags.map(function (t) { return '<span class="tag-chip">' + t + " ×</span>"; }).join("")
+            : "Select…") +
+          "</div>" +
+          (tags.length > 1
+            ? "<div>" + check("radio", "m-any" + tags.length, "Any of these tags", !matchAll, true) +
+              check("radio", "m-all" + tags.length, "All of these tags", matchAll, true) + "</div>"
+            : "") +
+          "<div>" + check("checkbox", "sub" + tags.length, "Include sub-tags", true) + "</div></div>";
+      }
+      return '<div class="stage"><div class="modal-dialog"><div class="modal-content">' +
+        '<div class="modal-header"><div class="modal-title">Reset Resume Time</div>' +
+        '<button class="close" type="button" aria-label="Close">×</button></div>' +
+        '<div class="modal-body"><p style="margin:0 0 0.5rem">Set Resume Time to 0 for:</p>' +
+        check("radio", "all", "All scenes", !tags) +
+        check("radio", "tags", "Scenes with tags", !!tags) +
+        options +
+        '<p class="count">' + countHtml + "</p><ul>" +
+        "<li>Play Count and Play Duration are kept.</li>" +
+        '<li class="text-danger">This cannot be undone.</li>' +
+        "</ul></div>" +
+        '<div class="modal-footer">' + button("btn-secondary", "Cancel") +
+        button("btn-danger", "Reset", resetDisabled) + "</div>" +
+        "</div></div></div>";
+    }
+
     var states = [
-      ["Checking compatibility on load", row(description, button("btn-danger", "Checking…", true))],
-      ["Ready", row(description, reset)],
-      ["Confirmation dialog", dialog, true],
-      ["Finding the scenes to reset", row("Finding scenes with a resume time…", button("btn-danger", "Resetting…", true))],
-      ["Resetting, in batches of 50", row("Reset 150 of 248 scenes…", button("btn-danger", "Resetting…", true))],
-      ["Done", row('<span class="text-success">Resume Time reset on 248 scenes.</span>', reset)],
-      ["Done, one scene", row('<span class="text-success">Resume Time reset on 1 scene.</span>', reset)],
-      ["Done, nothing to reset", row('<span class="text-success">Resume Time reset on 0 scenes.</span>', reset)],
+      ["Checking compatibility on load", row(description, button("btn-secondary", "Checking…", true))],
+      ["Ready", row(description, choose)],
+      ["Dialog: all scenes, counting", dialog(null, "Counting scenes…"), true],
+      ["Dialog: all scenes", dialog(null, "<strong>248 scenes</strong> have a resume time and will be reset to 0."), true],
+      ["Dialog: scenes with tags, none chosen yet", dialog([], "Choose at least one tag.", false, true), true],
+      ["Dialog: one tag", dialog(["Virtual Reality"], "<strong>37 scenes</strong> tagged Virtual Reality have a resume time and will be reset to 0."), true],
+      ["Dialog: two tags, all of them", dialog(["Virtual Reality", "180°"], "<strong>1 scene</strong> tagged Virtual Reality and 180° has a resume time and will be reset to 0.", true), true],
+      ["Dialog: nothing to reset", dialog(["Virtual Reality"], "No scene tagged Virtual Reality has a resume time.", false, true), true],
+      ["Dialog: count failed", dialog(null, '<span class="text-danger">Could not count the scenes. Failed to fetch.</span>'), true],
+      ["Finding the scenes to reset", row("Finding scenes to reset…", button("btn-secondary", "Resetting…", true))],
+      ["Resetting, in batches of 50", row("Reset 150 of 248 scenes…", button("btn-secondary", "Resetting…", true))],
+      ["Done, every scene", row('<span class="text-success">Resume Time reset on 248 scenes.</span>', choose)],
+      ["Done, with tags", row('<span class="text-success">Resume Time reset on 37 scenes tagged Virtual Reality.</span>', choose)],
+      ["Done, one scene", row('<span class="text-success">Resume Time reset on 1 scene.</span>', choose)],
       ["Incompatible, Stash older than v0.27.0", row(
         errorText(INCOMPATIBLE + " Stash does not provide sceneResetActivity, which came in v0.27.0"),
-        button("btn-danger", "Reset", true)
+        button("btn-secondary", "Choose scenes…", true)
       )],
       ["Incompatible, Stash not responding", row(
         errorText(INCOMPATIBLE + " Failed to fetch"),
-        button("btn-danger", "Reset", true)
+        button("btn-secondary", "Choose scenes…", true)
       )],
       ["Reset failed before any scene changed", row(
         errorText("Reset failed. Database is locked"),
-        reset
+        choose
       )],
       ["Reset stopped partway", row(
-        errorText("Reset stopped after 150 of 248 scenes. Database is locked. Select Reset again to reset the rest"),
-        reset
+        errorText("Reset stopped after 150 of 248 scenes. Database is locked. Run the reset again with the same choice to reset the rest"),
+        choose
       )],
       ["Plugin crashed while rendering", '<div class="alert alert-danger" role="alert">' +
         '<p style="margin: 0">Reset resume time failed and was disabled so Stash can keep working.</p>' +
