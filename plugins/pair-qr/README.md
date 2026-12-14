@@ -1,12 +1,30 @@
 # Pair QR
 
-A [Stash](https://stashapp.cc) UI plugin that shows the server API key as a QR
-code containing the Stash URL and key, so a mobile or VR app can pair with the
-server by scanning it. It was made for [PlugVR](https://plugvr.app), a VR player
-for Stash on Meta Quest 3 and 3S; PlugVR's
-[setup guide](https://plugvr.app/setup#qr-plugin) shows how to scan the code.
+## Install
+
+Install **Pair QR** in [Stash](https://stashapp.cc) to show a setup QR code with
+your server URL and API key. Use it to pair your Stash server with
+[PlugVR](https://plugvr.app) on Meta Quest 3 or 3S, or with another compatible
+mobile or VR app.
+
+1. In Stash, open **Settings → Plugins**.
+2. Under **Available Plugins**, select **Add source** and enter:
+   - **Name:** `PlugVR`
+   - **Source URL:** `https://plugvr-studio.github.io/stash-plugins/main/index.yml`
+   - **Local path:** `plugvr`
+3. Open the PlugVR source, select **Pair QR**, then select **Install**.
+
+If you've already added the PlugVR source, start at step 3. To update, open
+**Installed Plugins** and select **Check for updates**.
+
+### Requirements
+
+Stash v0.27.0 or later.
+
+## Use Pair QR
 
 Pair QR appears in **Settings → Security**, next to the API key.
+PlugVR's [setup guide](https://plugvr.app/setup#qr-plugin) shows how to scan the code.
 
 <img src="../../docs/screenshots/pair-qr-setting.png" width="771" alt="The Pair QR row in Settings → Security, with a Show QR code button">
 
@@ -76,21 +94,6 @@ the code then carries the key. In your own text, `{apiKey}` becomes nothing.
 When credentials are removed, Stash keeps the old API key, and that key works
 again as soon as any credentials are set. Pair QR leaves it out of the code
 too. After setting credentials, generate a new key, which retires the old one.
-
-## Requirements
-
-Stash v0.27.0 or later.
-
-## Install
-
-1. In Stash, open **Settings → Plugins**.
-2. Under **Available Plugins**, select **Add source** and enter:
-   - **Name:** `PlugVR`
-   - **Source URL:** `https://plugvr-studio.github.io/stash-plugins/main/index.yml`
-   - **Local path:** `plugvr`
-3. Open the PlugVR source, select **Pair QR**, then select **Install**.
-
-To update, open **Installed Plugins** and select **Check for updates**.
 
 ## Preview
 

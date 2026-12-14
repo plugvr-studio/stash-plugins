@@ -1,0 +1,12 @@
+.video-js .plugvr-delete-from-player svg {
+  vertical-align: middle;
+}
+
+.video-js .plugvr-delete-from-player:hover svg {
+  filter: drop-shadow(0 0 0.6em currentColor);
+}
+
+.video-js .vjs-control.plugvr-delete-from-player:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -3px;
+}

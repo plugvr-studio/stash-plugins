@@ -1,8 +1,26 @@
 # Reset resume time and play count
 
+## Install
+
 A [Stash](https://stashapp.cc) UI plugin that sets Resume Time, Play Count or
 both to 0 for every scene, or only for scenes with chosen tags. Play Duration
 stays unchanged.
+
+1. In Stash, open **Settings → Plugins**.
+2. Under **Available Plugins**, select **Add source** and enter:
+   - **Name:** `PlugVR`
+   - **Source URL:** `https://plugvr-studio.github.io/stash-plugins/main/index.yml`
+   - **Local path:** `plugvr`
+3. Open the PlugVR source, select **Reset resume time and play count**, then select **Install**.
+
+If you've already added the PlugVR source, start at step 3. To update, open
+**Installed Plugins** and select **Check for updates**.
+
+### Requirements
+
+Stash v0.27.0 or later.
+
+## Reset scenes
 
 The action appears in **Settings → Tools**. **Options…** opens a dialog:
 
@@ -21,21 +39,6 @@ undone. The dialog remembers your last choice until the page is reloaded.
 <img src="../../docs/screenshots/reset-resume-setting.png" width="770" alt="The Reset resume time and play count row in Settings → Tools, with an Options button">
 
 <img src="../../docs/screenshots/reset-resume-dialog.png" width="500" alt="The Reset Resume Time and Play Count dialog: both switched on, Scenes with tags chosen with the VR tag, 10 scenes will have Resume Time reset and 3 Play Count; Play Duration is kept, play history and Last Played are cleared, and the reset cannot be undone">
-
-## Requirements
-
-Stash v0.27.0 or later.
-
-## Install
-
-1. In Stash, open **Settings → Plugins**.
-2. Under **Available Plugins**, select **Add source** and enter:
-   - **Name:** `PlugVR`
-   - **Source URL:** `https://plugvr-studio.github.io/stash-plugins/main/index.yml`
-   - **Local path:** `plugvr`
-3. Open the PlugVR source, select **Reset resume time and play count**, then select **Install**.
-
-To update, open **Installed Plugins** and select **Check for updates**.
 
 ## Preview
 

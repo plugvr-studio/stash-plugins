@@ -1,0 +1,9 @@
+name: Delete from Player
+description: Add a trash button to the Stash scene player that opens the built-in delete confirmation. Requires Stash v0.28.0 or later.
+version: 1.0.0
+url: https://github.com/plugvr-studio/stash-plugins/tree/main/plugins/delete-from-player
+ui:
+  css:
+    - delete-from-player.css
+  javascript:
+    - delete-from-player.js
