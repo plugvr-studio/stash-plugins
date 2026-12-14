@@ -20,6 +20,8 @@
     const e = React.createElement;
     const LABEL = "Delete scene";
     const BUTTON_CLASS = "plugvr-delete-from-player";
+    const SIZE_ID = "plugvr-delete-from-player-size";
+    const FILE_SIZE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
 
     // ---- Shared code: the same in every plugin in this repo. Change it in all
     // of them; scripts/check.js stops the deploy when the copies differ.
@@ -136,6 +138,21 @@
 
     // ---- End of shared code.
 
+    function formatFileSize(bytes) {
+      if (!Number.isSafeInteger(bytes) || bytes < 0) {
+        return "";
+      }
+
+      let value = bytes;
+      let unit = 0;
+      while (value >= 1024 && unit < FILE_SIZE_UNITS.length - 1) {
+        value /= 1024;
+        unit += 1;
+      }
+      const number = value.toLocaleString(undefined, { maximumFractionDigits: unit >= 3 ? 1 : 0 });
+      return number + " " + FILE_SIZE_UNITS[unit];
+    }
+
     // ScenePage renders this keyed action inside its operations menu even when
     // the menu is closed. Its callback opens Stash's own DeleteScenesDialog.
     function findDeleteAction(node) {
@@ -168,7 +185,7 @@
       await player?.exitFullscreen();
     }
 
-    function PlayerDeleteControl({ action, sceneId }) {
+    function PlayerDeleteControl({ action, sceneId, fileSize }) {
       const currentAction = React.useRef(action);
       React.useLayoutEffect(() => {
         currentAction.current = action;
@@ -182,14 +199,23 @@
 
         const button = document.createElement("button");
         button.type = "button";
-      button.className = "vjs-control vjs-button " + BUTTON_CLASS;
-        button.title = LABEL;
+        button.className = "vjs-control vjs-button " + BUTTON_CLASS;
+        button.title = fileSize ? LABEL + " (" + fileSize + ")" : LABEL;
         button.setAttribute("aria-label", LABEL);
         button.setAttribute("aria-haspopup", "dialog");
         button.innerHTML =
-          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+          '<svg viewBox="2 2 20 20" fill="none" stroke="currentColor" ' +
           'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
           '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
+        if (fileSize) {
+          const size = document.createElement("span");
+          size.id = SIZE_ID;
+          size.className = SIZE_ID;
+          size.textContent = fileSize;
+          button.classList.add(BUTTON_CLASS + "-with-size");
+          button.setAttribute("aria-describedby", SIZE_ID);
+          button.append(size);
+        }
 
         let opening = false;
         button.addEventListener("keydown", (event) => {
@@ -223,9 +249,16 @@
           if (!controls) {
             return;
           }
+          const compact = container.clientWidth < 720;
+          button.classList.toggle(BUTTON_CLASS + "-compact", compact);
           const fullscreen = controls.querySelector(":scope > .vjs-fullscreen-control");
-          if (button.parentElement !== controls || button.nextElementSibling !== fullscreen) {
-            controls.insertBefore(button, fullscreen);
+          // Use the time display as the insertion point when the end of the bar is clipped.
+          const clipped = compact && fullscreen &&
+            fullscreen.offsetLeft + fullscreen.offsetWidth > controls.clientWidth + 1;
+          const time = clipped ? controls.querySelector(":scope > .vjs-current-time") : null;
+          const next = time || fullscreen;
+          if (button.parentElement !== controls || button.nextElementSibling !== next) {
+            controls.insertBefore(button, next);
           }
         }
 
@@ -234,16 +267,19 @@
         // recreate them when playback settings change.
         const observer = new MutationObserver(mountButton);
         observer.observe(container, { childList: true, subtree: true });
+        const resize = new ResizeObserver(mountButton);
+        resize.observe(container);
         return () => {
           observer.disconnect();
+          resize.disconnect();
           button.remove();
         };
-      }, [sceneId]);
+      }, [sceneId, fileSize]);
 
       return null;
     }
 
-    function SceneWithDeleteControl({ action, result, sceneId }) {
+    function SceneWithDeleteControl({ action, result, sceneId, fileSize }) {
       const target = React.useRef(null);
       let closeStaleDialog;
 
@@ -303,7 +339,7 @@
         e(
           PluginBoundary,
           { label: "Delete from Player" },
-          e(PlayerDeleteControl, { action: open, sceneId })
+          e(PlayerDeleteControl, { action: open, sceneId, fileSize })
         )
       );
     }
@@ -314,7 +350,13 @@
       if (!action || !props.scene?.id || !Array.isArray(result.props.children)) {
         return result;
       }
-      return e(SceneWithDeleteControl, { action, result, sceneId: props.scene.id });
+      return e(SceneWithDeleteControl, {
+        action,
+        result,
+        sceneId: props.scene.id,
+        // Stash puts the primary file first and uses it for scene playback.
+        fileSize: formatFileSize(props.scene.files?.[0]?.size),
+      });
     });
   }
 })();

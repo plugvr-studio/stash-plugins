@@ -66,6 +66,19 @@
     }
 
     .control svg { width: 1rem; height: 1rem; }
+    .delete-control {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      gap: 0.25rem;
+      width: auto;
+      min-width: 2.5rem;
+      padding-inline: 0.375rem;
+    }
+
+    .delete-control svg { width: 1.15rem; height: 1.15rem; }
+    .delete-size { font-size: 0.75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
     button.control { cursor: pointer; }
     button.control:hover { filter: drop-shadow(0 0 0.4rem #fff); }
     .seek {
@@ -126,6 +139,11 @@
     .btn-danger { background: #c62828; }
     :focus-visible { outline: 2px solid #48aff0; outline-offset: -2px; }
 
+    @media (max-width: 540px) {
+      .delete-control { flex-direction: column; gap: 0.05rem; padding-inline: 0.2rem; }
+      .delete-size { font-size: 0.625rem; line-height: 1; }
+    }
+
     @media (max-width: 360px) {
       .time { display: none; }
     }
@@ -154,8 +172,12 @@
         <span class="time" aria-hidden="true">0:42</span>
         <span class="seek" aria-hidden="true"></span>
         <span class="time" aria-hidden="true">3:28</span>
-        <button id="open-delete" class="control" type="button" aria-label="Delete scene" aria-haspopup="dialog" title="Delete scene">
-          <svg fill="currentColor" aria-hidden="true"><use href="#trash-icon"/></svg>
+        <button id="open-delete" class="control delete-control" type="button" aria-label="Delete scene" aria-describedby="preview-file-size" aria-haspopup="dialog" title="Delete scene (864 MiB)">
+          <svg viewBox="2 2 20 20" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>
+          </svg>
+          <span id="preview-file-size" class="delete-size">864 MiB</span>
         </button>
         <span class="control" aria-hidden="true">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">

@@ -1,5 +1,43 @@
+.video-js .vjs-control.plugvr-delete-from-player {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .video-js .plugvr-delete-from-player svg {
-  vertical-align: middle;
+  flex: none;
+  width: 1.55em;
+  height: 1.55em;
+}
+
+.video-js .vjs-control.plugvr-delete-from-player-with-size {
+  width: auto;
+  min-width: 4em;
+  padding-inline: 0.6em;
+  gap: 0.35em;
+}
+
+.video-js .plugvr-delete-from-player-size {
+  font-size: 0.76em;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.video-js .vjs-control.plugvr-delete-from-player-compact {
+  flex-direction: column;
+  min-width: 2.5em;
+  padding-inline: 0.2em;
+  gap: 0.1em;
+}
+
+.video-js .plugvr-delete-from-player-compact svg {
+  width: 1.45em;
+  height: 1.45em;
+}
+
+.video-js .plugvr-delete-from-player-compact .plugvr-delete-from-player-size {
+  font-size: 0.67em;
 }
 
 .video-js .plugvr-delete-from-player:hover svg {

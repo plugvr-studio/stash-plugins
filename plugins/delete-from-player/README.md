@@ -2,8 +2,8 @@
 
 ## Install
 
-A [Stash](https://stashapp.cc) UI plugin that adds a trash button next to the
-fullscreen button in the scene player.
+A [Stash](https://stashapp.cc) UI plugin that adds a trash button to the scene
+player and shows the size of the file used for playback.
 
 1. In Stash, open **Settings → Plugins**.
 2. Under **Available Plugins**, select **Add source** and enter:
@@ -29,7 +29,7 @@ will delete.
 Opening the dialog from fullscreen returns to the scene page so the
 confirmation is visible.
 
-<img src="../../docs/screenshots/delete-player-controls.png" width="770" alt="Stash player controls with a trash button next to fullscreen">
+<img src="../../docs/screenshots/delete-player-controls.png" width="770" alt="Stash player controls with a trash button and video file size next to fullscreen">
 
 <img src="../../docs/screenshots/delete-player-dialog.png" width="500" alt="Stash's Delete Scene confirmation with options to delete the video file and generated supporting files">
 

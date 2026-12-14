@@ -26,7 +26,7 @@ and 3S.
 |--------|--------------|----------|
 | [Pair QR](plugins/pair-qr) | Shows the server API key as a QR code containing the Stash URL and key, so a mobile or VR app can pair by scanning it. The text in the code can be edited. | Stash v0.27.0 |
 | [Reset resume time and play count](plugins/reset-resume) | Sets Resume Time, Play Count or both to 0 for every scene, or only for scenes with chosen tags. Play Duration stays unchanged. | Stash v0.27.0 |
-| [Delete from Player](plugins/delete-from-player) | Adds a trash button to the scene player that opens Stash's delete confirmation. | Stash v0.28.0 |
+| [Delete from Player](plugins/delete-from-player) | Shows the video file size beside a trash button that opens Stash's delete confirmation. | Stash v0.28.0 |
 
 ## Screenshots
 
@@ -50,9 +50,9 @@ only on scenes with the tags you pick. The dialog shows how many scenes will be 
 
 ### Delete from Player
 
-In the scene player's control bar, just before fullscreen.
+In the scene player's control bar. The size belongs to the video playing in Stash.
 
-<img src="docs/screenshots/delete-player-controls.png" width="770" alt="Stash player controls with a trash button next to fullscreen">
+<img src="docs/screenshots/delete-player-controls.png" width="770" alt="Stash player controls with a trash button and video file size next to fullscreen">
 
 <img src="docs/screenshots/delete-player-dialog.png" width="500" alt="Stash's Delete Scene confirmation with options to delete the video file and generated supporting files">
 
