@@ -11,13 +11,16 @@
     const PluginApi = window.PluginApi;
     if (
       !PluginApi?.React?.createElement ||
-      typeof PluginApi.patch?.after !== "function"
+      typeof PluginApi.patch?.after !== "function" ||
+      typeof PluginApi.GQL?.useConfigurationQuery !== "function"
     ) {
       return;
     }
 
     const React = PluginApi.React;
     const e = React.createElement;
+    const useConfigurationQuery = PluginApi.GQL.useConfigurationQuery;
+    const PLUGIN_ID = "delete-from-player";
     const LABEL = "Delete scene";
     const BUTTON_CLASS = "plugvr-delete-from-player";
     const SIZE_ID = "plugvr-delete-from-player-size";
@@ -185,13 +188,21 @@
       await player?.exitFullscreen();
     }
 
-    function PlayerDeleteControl({ action, sceneId, fileSize }) {
+    function PlayerDeleteControl({ action, sceneId, fileSize: playbackFileSize }) {
+      const { data } = useConfigurationQuery();
+      const configuration = data?.configuration;
+      const settings = configuration?.plugins?.[PLUGIN_ID];
+      const showButton = Boolean(configuration) && settings?.hideDeleteButton !== true;
+      const fileSize = settings?.hideFileSize === true ? "" : playbackFileSize;
       const currentAction = React.useRef(action);
       React.useLayoutEffect(() => {
         currentAction.current = action;
       }, [action]);
 
       React.useLayoutEffect(() => {
+        if (!showButton) {
+          return;
+        }
         const container = document.querySelector(".scene-player-container");
         if (!container) {
           return;
@@ -274,7 +285,7 @@
           resize.disconnect();
           button.remove();
         };
-      }, [sceneId, fileSize]);
+      }, [sceneId, showButton, fileSize]);
 
       return null;
     }

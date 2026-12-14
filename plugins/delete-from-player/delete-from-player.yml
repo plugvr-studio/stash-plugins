@@ -1,7 +1,16 @@
 name: Delete from Player
-description: Add a trash button and video file size to the Stash scene player. The button opens the built-in delete confirmation. Requires Stash v0.28.0 or later.
-version: 1.1.0
+description: Add a configurable trash button and video file size to the Stash scene player. The button opens the built-in delete confirmation. Requires Stash v0.28.0 or later.
+version: 1.2.0
 url: https://github.com/plugvr-studio/stash-plugins/tree/main/plugins/delete-from-player
+settings:
+  hideDeleteButton:
+    displayName: Hide delete button
+    description: Remove the trash button from the scene player controls.
+    type: BOOLEAN
+  hideFileSize:
+    displayName: Hide file size
+    description: Show just the trash icon when the button is visible.
+    type: BOOLEAN
 ui:
   css:
     - delete-from-player.css

@@ -18,6 +18,49 @@
     p { margin: 0 0 1rem; }
     .muted { color: #bfccd6; }
 
+    .preview-settings {
+      display: grid;
+      gap: 0.5rem;
+      max-width: 24rem;
+      margin: 0;
+      padding: 0.5rem 0.75rem 0.75rem;
+      border: 1px solid #5c7080;
+      border-radius: 0.3rem;
+    }
+
+    .preview-settings legend { padding-inline: 0.25rem; font-size: 0.875rem; }
+    .preview-settings label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      cursor: pointer;
+    }
+
+    .preview-settings input {
+      appearance: none;
+      flex: none;
+      width: 1.75rem;
+      height: 1rem;
+      margin: 0;
+      padding: 0.125rem;
+      border-radius: 1rem;
+      background: #5c7080;
+      cursor: pointer;
+    }
+
+    .preview-settings input::before {
+      display: block;
+      width: 0.75rem;
+      height: 0.75rem;
+      border-radius: 50%;
+      background: #f5f8fa;
+      content: "";
+    }
+
+    .preview-settings input:checked { background: #137cbd; }
+    .preview-settings input:checked::before { margin-inline-start: auto; }
+
     .player {
       position: relative;
       margin: 1.25rem 0 0.75rem;
@@ -78,6 +121,7 @@
     }
 
     .delete-control svg { width: 1.15rem; height: 1.15rem; }
+    .delete-control[hidden] { display: none; }
     .delete-size { font-size: 0.75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
     button.control { cursor: pointer; }
     button.control:hover { filter: drop-shadow(0 0 0.4rem #fff); }
@@ -159,6 +203,11 @@
   <main>
     <h1>Delete from player preview</h1>
     <p class="muted">Select the trash button to open the confirmation for the sample scene.</p>
+    <fieldset id="preview-settings" class="preview-settings">
+      <legend>Player settings</legend>
+      <label>Hide delete button <input id="hide-delete-button" type="checkbox" autocomplete="off"></label>
+      <label>Hide file size <input id="hide-file-size" type="checkbox" autocomplete="off"></label>
+    </fieldset>
     <section class="player" aria-label="Sample scene player">
       <div class="play-indicator" aria-hidden="true">▶</div>
       <div class="controls">
@@ -216,11 +265,29 @@
 
   <script>
     const openButton = document.querySelector("#open-delete");
+    const fileSize = document.querySelector("#preview-file-size");
+    const hideButton = document.querySelector("#hide-delete-button");
+    const hideSize = document.querySelector("#hide-file-size");
     const dialog = document.querySelector("#delete-dialog");
     const form = dialog.querySelector("form");
     const deleteFile = document.querySelector("#delete-file");
     const fileWarning = document.querySelector("#file-warning");
     const result = document.querySelector("#preview-result");
+
+    function updateVisibility() {
+      openButton.hidden = hideButton.checked;
+      fileSize.hidden = hideSize.checked;
+      if (hideSize.checked) {
+        openButton.removeAttribute("aria-describedby");
+        openButton.title = "Delete scene";
+      } else {
+        openButton.setAttribute("aria-describedby", fileSize.id);
+        openButton.title = `Delete scene (${fileSize.textContent})`;
+      }
+    }
+
+    document.querySelector("#preview-settings").addEventListener("change", updateVisibility);
+    updateVisibility();
 
     openButton.addEventListener("click", () => {
       form.reset();

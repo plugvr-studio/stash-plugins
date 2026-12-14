@@ -19,6 +19,17 @@ If you've already added the PlugVR source, start at step 3. To update, open
 
 Stash v0.28.0 or later.
 
+## Settings
+
+In **Settings → Plugins**, find **Delete from Player** and expand its settings
+if the row is collapsed. The button and file size are visible by default.
+
+- **Hide delete button** removes the button from the player controls.
+- **Hide file size** shows just the trash icon. Stash saves this preference even
+  while the button is hidden.
+
+<img src="../../docs/screenshots/delete-player-settings.png" width="770" alt="Delete from Player settings in Stash with Hide delete button and Hide file size switches">
+
 ## Delete a scene
 
 Select **Delete scene** to pause playback and open Stash's usual confirmation
@@ -35,5 +46,5 @@ confirmation is visible.
 
 ## Preview
 
-Open `preview.html` in a browser to try the button and confirmation with sample
-data and no running Stash.
+Open `preview.html` in a browser to try the settings, button and confirmation
+with sample data and no running Stash.

@@ -51,6 +51,8 @@ only on scenes with the tags you pick. The dialog shows how many scenes will be 
 ### Delete from Player
 
 In the scene player's control bar. The size belongs to the video playing in Stash.
+[Choose whether to show the button and file size](plugins/delete-from-player#settings)
+in the plugin settings.
 
 <img src="docs/screenshots/delete-player-controls.png" width="770" alt="Stash player controls with a trash button and video file size next to fullscreen">
 
