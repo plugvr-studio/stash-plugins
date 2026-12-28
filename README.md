@@ -24,7 +24,7 @@ and 3S.
 
 | Plugin | What it does | Requires |
 |--------|--------------|----------|
-| [Pair QR](plugins/pair-qr) | Shows the server API key as a QR code containing the Stash URL and key, so a mobile or VR app can pair by scanning it. The text in the code can be edited. | Stash v0.27.0 |
+| [Pair QR](plugins/pair-qr) | Generates pairing codes for PlugVR and StashXR, or a QR code from custom text. | Stash v0.27.0 |
 | [Reset resume time and play count](plugins/reset-resume) | Sets Resume Time, Play Count or both to 0 for every scene, or only for scenes with chosen tags. Play Duration stays unchanged. | Stash v0.27.0 |
 | [Delete from Player](plugins/delete-from-player) | Shows the video file size beside a trash button that opens Stash's delete confirmation. | Stash v0.28.0 |
 
@@ -33,11 +33,11 @@ and 3S.
 ### Pair QR
 
 In **Settings → Security**, next to the API key. The QR code in the screenshot holds a sample URL and key.
-To scan it with PlugVR, follow the [setup guide](https://plugvr.app/setup#qr-plugin).
+Choose PlugVR (the default), StashXR or Custom. See the [format guide](plugins/pair-qr#use-pair-qr) or open the [interactive demo](plugins/pair-qr/preview.html) from a local checkout.
 
 <img src="docs/screenshots/pair-qr-setting.png" width="771" alt="The Pair QR row in Settings → Security, with a Show QR code button">
 
-<img src="docs/screenshots/pair-qr-dialog.png" width="342" alt="The Pair QR dialog: the QR code, captioned PlugVR pairing · Forklift, with an Edit button">
+<img src="docs/screenshots/pair-qr-dialog.png" width="342" alt="The Pair QR dialog with PlugVR selected, a server name and a pairing code">
 
 ### Reset resume time and play count
 

@@ -2,10 +2,9 @@
 
 ## Install
 
-Install **Pair QR** in [Stash](https://stashapp.cc) to show a setup QR code with
-your server URL and API key. Use it to pair your Stash server with
-[PlugVR](https://plugvr.app) on Meta Quest 3 or 3S, or with another compatible
-mobile or VR app.
+Install **Pair QR** in [Stash](https://stashapp.cc) to pair with
+[PlugVR](https://plugvr.app) or [StashXR](https://stashxr.com/setup), or
+to generate a QR code from custom text.
 
 1. In Stash, open **Settings → Plugins**.
 2. Under **Available Plugins**, select **Add source** and enter:
@@ -23,73 +22,88 @@ Stash v0.27.0 or later.
 
 ## Use Pair QR
 
-Pair QR appears in **Settings → Security**, next to the API key.
-PlugVR's [setup guide](https://plugvr.app/setup#qr-plugin) shows how to scan the code.
+In **Settings → Security**, select **Show QR code** next to Pair QR. Choose
+the app you want to scan with, or select **Custom** to enter your own text.
+Keep codes containing an API key or password private.
 
 <img src="../../docs/screenshots/pair-qr-setting.png" width="771" alt="The Pair QR row in Settings → Security, with a Show QR code button">
 
-<img src="../../docs/screenshots/pair-qr-dialog.png" width="342" alt="The Pair QR dialog: the QR code, captioned PlugVR pairing · Forklift, with an Edit button">
+The screenshots use a sample server and credentials.
 
-The QR code in the screenshot holds a sample URL and key.
+### PlugVR
 
-## What the code holds
+PlugVR is selected when the page loads. Edit **Server name** to change how
+PlugVR lists this server, or use the dice to pick a different warehouse word.
+An empty name uses the suggestion shown in the field.
 
-By default the code holds the JSON that PlugVR reads to pair, as described by
-its [JSON Schema](https://plugvr.app/setup-qr.schema.json):
+<img src="../../docs/screenshots/pair-qr-dialog.png" width="342" alt="PlugVR selected with a server name, dice button and pairing code">
+
+The [PlugVR setup guide](https://plugvr.app/setup#qr-plugin) shows how to
+scan the code. Its [JSON schema](https://plugvr.app/setup-qr.schema.json)
+uses the following fields. Pair QR omits `apiKey` if Stash has no login.
 
 ```json
 {"url":"{url}","apiKey":"{apiKey}","name":"{name}"}
 ```
 
-Select **Edit** to set a name or change the text, for an app that expects
-something else. When the code is drawn, these placeholders are replaced:
+### StashXR
 
-| Placeholder | Becomes |
-|-------------|---------|
-| `{url}` | The address Stash is open at, such as `http://192.168.1.100:9999`, with its path when Stash is behind a proxy at one, such as `https://example.net/stash` |
-| `{apiKey}` | The server's API key, or nothing when Stash has no username and password (see below) |
-| `{name}` | What the **Name** field holds: the name PlugVR lists the server under |
+Choose **StashXR**. If Stash has a login, **Sign in with** defaults to
+**API key**. You can also choose **Password**, even if you have no API key.
+Check the prefilled username, enter your password and select **Generate QR code**.
+If Stash has no login, Pair QR automatically generates a code without credentials.
 
-The name starts as a random warehouse word, such as `Forklift`, `Pallet Jack`
-or `Yard Dog`, one of 50 picked each time the page loads. It shows after
-**PlugVR pairing** under the code. The dice button beside the **Name** field
-picks another one, never the one already there; or type your own. The name is
-optional: while the field is empty, the code uses another random word, shown in
-grey in the field.
+**Anyone who scans the code can read your password.** Pair QR generates it
+locally and removes the input fields when the code appears. Select **Clear code**
+after scanning. Switching methods, changing formats or closing the dialog also
+discards the password code.
 
-Everything else is encoded as typed. For example, `{apiKey}` alone gives a code
-with only the key. When the text is JSON, the values are escaped as JSON
-strings, so a name with quotes in it still gives valid JSON. **Reset to PlugVR**
-puts the default text back.
+<img src="../../docs/screenshots/pair-qr-stashxr.png" width="342" alt="StashXR with API key selected">
+<img src="../../docs/screenshots/pair-qr-password.png" width="342" alt="StashXR with a username, masked password and Generate QR code button">
 
-<img src="../../docs/screenshots/pair-qr-editor.png" width="342" alt="The Pair QR editor: a Name field holding Home with a dice button beside it, the PlugVR text with its placeholders, and a Reset to PlugVR button">
+The [StashXR setup page](https://stashxr.com/setup) prefixes compact JSON
+with `STASHXR1:`. The three formats look like this.
 
-The text and the name are not saved: they stay while the page is open, and
-reloading the page brings back the PlugVR text and a new random name.
+```text
+STASHXR1:{"url":"{url}","auth":"apikey","key":"{apiKey}"}
+STASHXR1:{"url":"{url}","auth":"password","user":"demo","pass":"example"}
+STASHXR1:{"url":"{url}","auth":"none"}
+```
+
+### Custom
+
+Enter a link, multiline text or a template. These placeholders are optional.
+
+| Placeholder | Value |
+|-------------|-------|
+| `{url}` | The current Stash address, including any reverse proxy path |
+| `{apiKey}` | The current API key, or an empty string on servers without a login |
+| `{name}` | The server name shared with PlugVR. The name field appears when you use this placeholder. |
+
+Everything else is encoded as typed. For example, `{apiKey}` alone produces
+a code containing only the key when one is available. If the template is
+JSON, Pair QR escapes the inserted values so quotes in names are safe.
+
+<img src="../../docs/screenshots/pair-qr-editor.png" width="342" alt="Custom selected with two lines of text and a live QR code">
+
+The selected format, name and custom text stay in memory while the page is
+open. Reloading returns to PlugVR with a new random name and an empty draft.
 
 ## Stash opened at localhost
 
-`{url}` is the address in the browser. If Stash is open at `localhost`,
-`127.0.0.1` or another address that means "this computer", a headset or phone
-reading the code would try to connect to itself. Pair QR shows a warning above
-the code then. Open Stash at the computer's network address (such as
-`http://192.168.1.20:9999`) and show the code from there, or select **Edit** and
-type that address in place of `{url}`. Pair QR checks only the address itself;
-it cannot tell what a name such as `mypc` points to.
+If Stash is open at `localhost`, `127.0.0.1` or another address that means
+"this computer", a headset or phone would try to connect to itself. Pair QR
+warns you above the code. Open Stash at its network address (such as
+`http://192.168.1.20:9999`) and show the code from there, or use **Custom**
+and enter the reachable address in your template. Pair QR checks only the
+address itself. It cannot tell what a name such as `mypc` points to.
 
 ## Stash without a username and password
 
-A Stash with no username and password answers devices on its own network
-without an API key, so Pair QR shows a code without one:
-
-```json
-{"url":"{url}","name":"{name}"}
-```
-
-A note above it says the code works only on the same network as Stash. To
+With no login, the pairing codes work only on the same network as Stash. To
 pair from other networks too, set a username and password under
-**Credentials** in **Settings → Security**, then select **Generate API key**:
-the code then carries the key. In your own text, `{apiKey}` becomes nothing.
+**Credentials** in **Settings → Security**, then select **Generate API key**.
+Both apps can then pair using the key. StashXR can also pair with a password.
 
 When credentials are removed, Stash keeps the old API key, and that key works
 again as soon as any credentials are set. Pair QR leaves it out of the code
@@ -97,8 +111,14 @@ too. After setting credentials, generate a new key, which retires the old one.
 
 ## Preview
 
-Open `preview.html` in a browser to check the interface without a running
-Stash. It uses sample data, not a real key.
+Open [preview.html](preview.html) in a browser from a local checkout. The
+offline demo runs the plugin with sample data. Switch server scenarios to
+see what a scanner reads, including the no-login and reverse proxy cases.
+
+The demo uses [Preact 10.27.2](../../docs/vendor/preact-10.27.2/LICENSE)
+under the MIT license. Stash supplies React when the plugin is installed.
+The plugin bundles the [PlugVR icon](https://plugvr.app/favicon.svg) and
+[StashXR logo](https://www.stashxr.com/logo.svg) locally.
 
 ## Third-party code
 

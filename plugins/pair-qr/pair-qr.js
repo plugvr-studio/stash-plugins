@@ -154,39 +154,17 @@
 
     // Placeholders in the QR text, replaced when the code is drawn. url is the
     // address Stash is open at, e.g. http://192.168.1.100:9999, or
-    // https://example.net/stash behind a proxy at a path; name is what the
-    // Name field holds (PlugVR lists the server under it, or under its host when
-    // it is empty).
+    // https://example.net/stash behind a proxy at a path. The name comes from
+    // the server name field, with a fallback when blank.
     const PLACEHOLDERS = /\{(url|apiKey|name)\}/g;
     const URL_PLACEHOLDER = "{url}";
     const API_KEY_PLACEHOLDER = "{apiKey}";
     const NAME_PLACEHOLDER = "{name}";
 
-    // The PlugVR symbol, flat cut (the brand's version for 16 and 20 px), cropped
-    // like the favicon to the central 80 units.
-    const PLUGVR_ICON =
-      "data:image/svg+xml," +
-      encodeURIComponent(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 14 80 80">' +
-          '<g transform="translate(54 57) rotate(-15) scale(0.94) translate(-54 -57)">' +
-          '<path fill="#ECEEF2" d="M47.5 28h0.0a3.5 3.5 0 0 1 3.5 3.5v13.0a3.5 3.5 0 0 1 -3.5 3.5h-0.0a3.5 3.5 0 0 1 -3.5 -3.5v-13.0a3.5 3.5 0 0 1 3.5 -3.5ZM60.5 28h0.0a3.5 3.5 0 0 1 3.5 3.5v13.0a3.5 3.5 0 0 1 -3.5 3.5h-0.0a3.5 3.5 0 0 1 -3.5 -3.5v-13.0a3.5 3.5 0 0 1 3.5 -3.5Z"/>' +
-          '<path fill="#4F8CFF" fill-rule="evenodd" d="M37 49a5 5 0 0 1 5-5h24a5 5 0 0 1 5 5v15a14 14 0 0 1-14 14h-6a14 14 0 0 1-14-14ZM48 52v18l16-9Z"/>' +
-          '<path fill="none" stroke="#4F8CFF" stroke-width="6" stroke-linecap="round" d="M54 78c0 6 7 4 9 8"/>' +
-          "</g></svg>"
-      );
-
-    // Texts the editor can reset to. The first is the default. PlugVR's is what
-    // its QrSetup.parse reads: url, and optionally apiKey and name (blank = none).
-    // keylessText is encoded instead when Stash has no login: PlugVR's setup
-    // schema wants apiKey left out then, not empty.
-    const PRESETS = [
-      {
-        name: "PlugVR",
-        caption: "PlugVR pairing",
-        icon: PLUGVR_ICON,
-        text: '{"url":"{url}","apiKey":"{apiKey}","name":"{name}"}',
-        keylessText: '{"url":"{url}","name":"{name}"}',
-      },
+    const FORMATS = [
+      { name: "PlugVR", icon: "plugvr.svg" },
+      { name: "StashXR", icon: "stashxr.svg" },
+      { name: "Custom", icon: "custom.svg" },
     ];
 
     // Warehouse words and slang. The name starts as one of them, picked at random
@@ -220,7 +198,8 @@
 
     // The text and name being edited. They live as long as the page does: closing
     // the dialog keeps them, a reload brings back the defaults. Nothing is saved.
-    let editedText = PRESETS[0].text;
+    let selectedFormat = FORMATS[0].name;
+    let editedText = "";
     let editedName = randomName();
     // The name used while the field is empty, shown there in grey. Picked once
     // per page load, so the code does not change while the field stays empty.
@@ -230,8 +209,7 @@
       return String(name || "").trim() ? name : fallbackName;
     }
 
-    // The API key and whether Stash has a login, as
-    // { status: "loading" | "ready" | "error", value, hasUsername, error }.
+    // The configured username also supplies the initial StashXR login name.
     // Without a username Stash has no login: it answers devices on its own
     // network without a key, and can't make one. A key left over from removed
     // credentials works again as soon as any are set, until a new key is
@@ -239,7 +217,7 @@
     function useCurrentKey() {
       let status = "loading";
       let value = "";
-      let hasUsername = false;
+      let username = "";
       let error = "";
       if (!useConfigurationQuery) {
         status = "error";
@@ -257,8 +235,7 @@
         if (general) {
           status = "ready";
           value = typeof general.apiKey === "string" ? general.apiKey : "";
-          hasUsername =
-            typeof general.username === "string" && general.username !== "";
+          username = typeof general.username === "string" ? general.username : "";
         } else if (result && result.error) {
           status = "error";
           error = errorText(result.error, "Could not read the current API key.");
@@ -269,11 +246,11 @@
           return {
             status: status,
             value: value,
-            hasUsername: hasUsername,
+            username: username,
             error: error,
           };
         },
-        [status, value, hasUsername, error]
+        [status, value, username, error]
       );
     }
 
@@ -288,7 +265,7 @@
       try {
         const base = document.querySelector("base");
         const href = (base && base.getAttribute("href")) || "/";
-        return withoutSlash(new URL(href, window.location.origin));
+        return withoutSlash(new URL(href, window.location.href));
       } catch (err) {
         return "";
       }
@@ -297,8 +274,8 @@
     // Whether Stash is open at an address that means "this device": another
     // device scanning a code with it would connect to itself. Only literal
     // addresses can be checked; a page cannot look up what a name resolves to.
-    function isLoopbackPage() {
-      let host = String(window.location.hostname || "").toLowerCase();
+    function isLoopback(url) {
+      let host = new URL(url).hostname.toLowerCase();
       if (host.charAt(0) === "[") {
         host = host.slice(1, -1);
       }
@@ -334,13 +311,20 @@
       });
     }
 
-    function presetFor(text) {
-      for (let i = 0; i < PRESETS.length; i += 1) {
-        if (PRESETS[i].text === text) {
-          return PRESETS[i];
-        }
+    // https://stashxr.com/setup prefixes compact JSON with its version tag.
+    function stashXrPayload(details) {
+      return "STASHXR1:" + JSON.stringify(details);
+    }
+
+    function payload(format, text, url, apiKey, name) {
+      if (format === "PlugVR") {
+        // PlugVR wants the key omitted when the server has no login.
+        return JSON.stringify({ url, apiKey: apiKey || undefined, name });
       }
-      return null;
+      if (format === "StashXR") {
+        return stashXrPayload(apiKey ? { url, auth: "apikey", key: apiKey } : { url, auth: "none" });
+      }
+      return fillPlaceholders(text, { url, apiKey, name });
     }
 
     // qrcode.js throws a string when the text does not fit in version 40.
@@ -364,54 +348,48 @@
         2,
         Math.min(8, Math.floor(640 / code.getModuleCount()))
       );
-      const dataUrl = code.createDataURL(cellSize, 2);
+      // The encoder defaults to four white modules on each side.
+      const dataUrl = code.createDataURL(cellSize);
       if (!dataUrl || dataUrl.indexOf("data:image/gif;base64,") !== 0) {
         throw new Error("QR encoder returned an unexpected image.");
       }
       return dataUrl;
     }
 
-    // What the frame shows for this text: { imageUrl, keyless }, { message } or
-    // { error }. keyless means the text asks for the key but Stash has no login,
-    // so the code goes without it.
-    // key is { status: "loading" | "ready" | "error", value, hasUsername, error }.
-    function qrFor(text, key, name) {
-      if (!text) {
-        return { message: "Type the text for the QR code." };
+    function qrFor(format, text, url, key, name) {
+      if (format === "Custom" && !text) {
+        return { message: "Enter text to generate a QR code." };
       }
-      let encoded = text;
-      let keyless = false;
-      if (text.indexOf(API_KEY_PLACEHOLDER) !== -1) {
+      const needsKey = format !== "Custom" || text.includes(API_KEY_PLACEHOLDER);
+      let apiKey = "";
+      if (needsKey) {
         if (key.status === "loading") {
           return { message: "Loading…" };
         }
         if (key.status === "error") {
           return { error: key.error };
         }
-        if (!key.hasUsername) {
-          keyless = true;
-          const preset = presetFor(text);
-          if (preset && preset.keylessText) {
-            encoded = preset.keylessText;
+        if (key.username) {
+          apiKey = key.value.trim();
+          if (!apiKey) {
+            return { message: format === "StashXR"
+              ? "Stash has no API key yet. Choose Password above or generate an API key in Security."
+              : NO_KEY_MESSAGE };
           }
-        } else if (!key.value) {
-          return { message: NO_KEY_MESSAGE };
         }
       }
-      const url = serverUrl();
-      if (!url && encoded.indexOf(URL_PLACEHOLDER) !== -1) {
+      if (!url && (format !== "Custom" || text.includes(URL_PLACEHOLDER))) {
         return { error: "Could not read the server URL." };
       }
       try {
+        const content = payload(format, text, url, apiKey, name);
+        if (!content) {
+          return { message: "This server has no login. Enter text besides {apiKey}." };
+        }
         return {
-          imageUrl: qrDataUrl(
-            fillPlaceholders(encoded, {
-              url: url,
-              apiKey: keyless ? "" : key.value,
-              name: name,
-            })
-          ),
-          keyless: keyless,
+          imageUrl: qrDataUrl(content),
+          keyless: needsKey && !key.username,
+          hasKey: !!apiKey,
         };
       } catch (err) {
         if (isTooLong(err)) {
@@ -421,14 +399,14 @@
       }
     }
 
-    function qrFrame(qr, preset) {
+    function qrFrame(qr, format) {
       if (qr.imageUrl) {
         return e(
           "div",
           { className: "pair-qr-frame" },
           e("img", {
             src: qr.imageUrl,
-            alt: preset ? preset.caption + " QR code" : "QR code with custom text",
+            alt: format === "Custom" ? "QR code with custom text" : format + " pairing QR code",
           })
         );
       }
@@ -437,7 +415,7 @@
         { className: "pair-qr-frame pair-qr-frame-empty" },
         qr.error
           ? e("div", { className: "alert alert-danger", role: "alert" }, qr.error)
-          : e("p", { className: "pair-qr-message" }, qr.message)
+          : e("p", { className: "pair-qr-message", role: "status" }, qr.message)
       );
     }
 
@@ -501,11 +479,9 @@
         e("strong", null, "Other devices can't reach this address."),
         " This code holds ",
         e("code", null, url),
-        ", which on a headset or phone means the device itself. Open Stash at this computer's network address, such as ",
+        ", which points to the scanning device itself. Open Stash at its network address, such as ",
         e("code", null, sampleLanUrl(url)),
-        ", and show the code from there. Or select Edit and type that address in place of ",
-        e("code", null, URL_PLACEHOLDER),
-        "."
+        ", and generate the code there."
       );
     }
 
@@ -514,54 +490,270 @@
         "div",
         { className: "alert alert-info pair-qr-notice" },
         e("strong", null, "Works only on the same network as Stash."),
-        " Stash has no username and password, so this code has no API key. To pair from other networks too, set a username and password in Settings → Security, then generate an API key: the code will carry it."
+        " Stash has no login, so this code has no API key."
       );
     }
 
-    const EDITOR_ID = "pair-qr-editor";
-    const NAME_ID = "pair-qr-name";
-    const NAME_HINT_ID = "pair-qr-name-hint";
-    const TEXT_ID = "pair-qr-text";
-    const HINT_ID = "pair-qr-hint";
-
-    function PairQrPanel() {
-      const key = useCurrentKey();
-      const [text, setText] = React.useState(editedText);
-      const [name, setName] = React.useState(editedName);
-      const [editing, setEditing] = React.useState(false);
-      const textArea = React.useRef(null);
-
-      React.useEffect(
-        function () {
-          const field = textArea.current;
-          if (editing && field) {
-            field.focus();
-            field.setSelectionRange(field.value.length, field.value.length);
-          }
-        },
-        [editing]
+    function formatPicker(format, changeFormat, url) {
+      return e(
+        "div",
+        { className: "pair-qr-formats", role: "radiogroup", "aria-label": "QR format" },
+        FORMATS.map(function (item) {
+          return e(
+            "label",
+            { key: item.name, className: "pair-qr-option" },
+            e("input", {
+              type: "radio",
+              name: "pair-qr-format",
+              value: item.name,
+              checked: format === item.name,
+              onChange: function () {
+                changeFormat(item.name);
+              },
+            }),
+            e(
+              "span",
+              null,
+              e("img", {
+                className: "pair-qr-icon",
+                src: url + "/plugin/pair-qr/assets/icons/" + item.icon,
+                alt: "",
+              }),
+              item.name
+            )
+          );
+        })
       );
+    }
 
+    function nameEditor(name, changeName) {
+      return e(
+        "div",
+        { className: "pair-qr-editor" },
+        e("label", { className: "pair-qr-label", htmlFor: "pair-qr-name" }, "Server name"),
+        e(
+          "div",
+          { className: "pair-qr-name-row" },
+          e("input", {
+            id: "pair-qr-name",
+            type: "text",
+            className: "form-control pair-qr-name",
+            value: name,
+            placeholder: fallbackName,
+            autoComplete: "off",
+            spellCheck: false,
+            onChange: function (event) {
+              changeName(event.target.value);
+            },
+          }),
+          e(
+            "button",
+            {
+              type: "button",
+              className: "btn btn-secondary pair-qr-dice",
+              title: "Pick another name",
+              "aria-label": "Pick another name",
+              onClick: function () {
+                changeName(anotherName(codeName(name)));
+              },
+            },
+            diceIcon()
+          )
+        )
+      );
+    }
+
+    function textEditor(text, changeText) {
+      return e(
+        "div",
+        { className: "pair-qr-editor" },
+        e("label", { className: "pair-qr-label", htmlFor: "pair-qr-text" }, "QR code text"),
+        e("textarea", {
+          id: "pair-qr-text",
+          className: "form-control pair-qr-text",
+          value: text,
+          rows: 3,
+          placeholder: "Enter text or a link",
+          spellCheck: false,
+          autoComplete: "off",
+          autoCapitalize: "off",
+          autoCorrect: "off",
+          "aria-describedby": "pair-qr-hint",
+          onChange: function (event) {
+            changeText(event.target.value);
+          },
+        }),
+        e(
+          "p",
+          { className: "pair-qr-hint", id: "pair-qr-hint" },
+          "Use ",
+          e("code", null, URL_PLACEHOLDER),
+          ", ",
+          e("code", null, API_KEY_PLACEHOLDER),
+          " or ",
+          e("code", null, NAME_PLACEHOLDER),
+          " to insert server details."
+        )
+      );
+    }
+
+    // Keep credentials out of page-level drafts. The inputs unmount as soon
+    // as the code is shown. Leaving password mode discards the image too.
+    function PasswordPairing({ url, username }) {
+      const userField = React.useRef(null);
+      const passField = React.useRef(null);
+      const clearButton = React.useRef(null);
+      const [imageUrl, setImageUrl] = React.useState("");
+      const [error, setError] = React.useState("");
+
+      React.useEffect(function () {
+        if (imageUrl && clearButton.current) {
+          clearButton.current.focus();
+        }
+      }, [imageUrl]);
+
+      function generate() {
+        const user = userField.current.value.trim();
+        if (!user) {
+          setError("Enter your Stash username.");
+          userField.current.focus();
+          return;
+        }
+        if (!url) {
+          setError("Could not read the server URL.");
+          return;
+        }
+        try {
+          // StashXR preserves whitespace and allows an empty password.
+          const pass = passField.current.value;
+          setImageUrl(qrDataUrl(stashXrPayload({ url, auth: "password", user, pass })));
+        } catch (err) {
+          setError(isTooLong(err) ? "These details are too long for a QR code." : "Could not draw the QR code.");
+        }
+      }
+
+      function handleEnter(event) {
+        if (event.key === "Enter" && !(event.nativeEvent || event).isComposing) {
+          event.preventDefault();
+          generate();
+        }
+      }
+
+      const warning = e(
+        "p",
+        { className: "pair-qr-hint", id: "pair-qr-password-warning" },
+        "Anyone who scans this code can read your username and password."
+      );
+      if (imageUrl) {
+        return e(
+          React.Fragment,
+          null,
+          warning,
+          qrFrame({ imageUrl }, "StashXR"),
+          e("button", {
+            ref: clearButton,
+            type: "button",
+            className: "btn btn-secondary",
+            onClick: function () {
+              setImageUrl("");
+              setError("");
+            },
+          }, "Clear code")
+        );
+      }
+
+      return e(
+        React.Fragment,
+        null,
+        e("div", { className: "pair-qr-editor" },
+          e("label", { className: "pair-qr-label", htmlFor: "pair-qr-user" }, "Username"),
+          e("input", {
+            id: "pair-qr-user",
+            ref: userField,
+            className: "form-control",
+            type: "text",
+            autoComplete: "off",
+            autoCapitalize: "off",
+            spellCheck: false,
+            defaultValue: username,
+            onKeyDown: handleEnter,
+          })
+        ),
+        e("div", { className: "pair-qr-editor" },
+          e("label", { className: "pair-qr-label", htmlFor: "pair-qr-password" }, "Password"),
+          e("input", {
+            id: "pair-qr-password",
+            ref: passField,
+            className: "form-control",
+            type: "password",
+            autoComplete: "off",
+            "aria-describedby": "pair-qr-password-warning",
+            onKeyDown: handleEnter,
+          }),
+          warning
+        ),
+        error ? e("div", { className: "alert alert-danger pair-qr-warning", role: "alert" }, error) : null,
+        e("button", { type: "button", className: "btn btn-primary", onClick: generate }, "Generate QR code")
+      );
+    }
+
+    function CodeOutput({ format, text, url, credentials, name }) {
       const qr = React.useMemo(
         function () {
-          return qrFor(text, key, codeName(name));
+          return qrFor(format, text, url, credentials, codeName(name));
         },
-        [text, key, name]
+        [format, text, url, credentials, name]
       );
-      const preset = presetFor(text);
-      // The name is in a preset's code but out of sight until Edit, so the
-      // caption says it.
-      const shownName =
-        preset && text.indexOf(NAME_PLACEHOLDER) !== -1
-          ? String(codeName(name)).trim()
-          : "";
-      const captionText = preset
-        ? preset.caption + (shownName ? " · " + shownName : "")
-        : "Custom text";
-      const loopback =
-        text.indexOf(URL_PLACEHOLDER) !== -1 && isLoopbackPage()
-          ? serverUrl()
-          : "";
+      return e(
+        React.Fragment,
+        null,
+        qr.keyless ? keylessNotice() : null,
+        qrFrame(qr, format),
+        qr.hasKey
+          ? e("p", { className: "pair-qr-hint pair-qr-privacy" },
+              "This code includes your API key. Keep it private.")
+          : null
+      );
+    }
+
+    function StashXrPairing({ url, credentials }) {
+      const [method, setMethod] = React.useState("apikey");
+      return e(
+        React.Fragment,
+        null,
+        e("div", { className: "pair-qr-login" },
+          e("label", { className: "pair-qr-label", htmlFor: "pair-qr-method" }, "Sign in with"),
+          e("select", {
+            id: "pair-qr-method",
+            className: "form-control",
+            value: method,
+            onChange: function (event) { setMethod(event.target.value); },
+          },
+            e("option", { value: "apikey" }, "API key"),
+            e("option", { value: "password" }, "Password")
+          )
+        ),
+        method === "password"
+          ? e(PasswordPairing, { url, username: credentials.username })
+          : e(CodeOutput, { format: "StashXR", url, credentials })
+      );
+    }
+
+    function PairQrPanel() {
+      const credentials = useCurrentKey();
+      const [format, setFormat] = React.useState(selectedFormat);
+      const [text, setText] = React.useState(editedText);
+      const [name, setName] = React.useState(editedName);
+      const url = serverUrl();
+      const custom = format === "Custom";
+      const usesName = format === "PlugVR" || (custom && text.includes(NAME_PLACEHOLDER));
+      const usesUrl = !custom || text.includes(URL_PLACEHOLDER);
+      const noLogin = credentials.status === "ready" && !credentials.username;
+
+      function changeFormat(value) {
+        selectedFormat = value;
+        setFormat(value);
+      }
 
       function changeText(value) {
         editedText = value;
@@ -573,126 +765,16 @@
         setName(value);
       }
 
-      const editor = editing
-        ? e(
-            "div",
-            { className: "pair-qr-editor", id: EDITOR_ID },
-            e("label", { className: "pair-qr-label", htmlFor: NAME_ID }, "Name"),
-            e(
-              "div",
-              { className: "pair-qr-name-row" },
-              e("input", {
-                id: NAME_ID,
-                type: "text",
-                className: "form-control pair-qr-name",
-                value: name,
-                placeholder: fallbackName,
-                autoComplete: "off",
-                spellCheck: false,
-                "aria-describedby": NAME_HINT_ID,
-                onChange: function (event) {
-                  changeName(event.target.value);
-                },
-              }),
-              e(
-                "button",
-                {
-                  type: "button",
-                  className: "btn btn-secondary pair-qr-dice",
-                  title: "Pick another name",
-                  "aria-label": "Pick another name",
-                  onClick: function () {
-                    changeName(anotherName(name));
-                  },
-                },
-                diceIcon()
-              )
-            ),
-            e(
-              "p",
-              { className: "pair-qr-hint", id: NAME_HINT_ID },
-              "Fills ",
-              e("code", null, NAME_PLACEHOLDER),
-              ", the name PlugVR lists the server under. It starts as a random warehouse word; the dice picks another. Left empty, the code uses the one shown in grey."
-            ),
-            e(
-              "label",
-              { className: "pair-qr-label", htmlFor: TEXT_ID },
-              "Text in the QR code"
-            ),
-            e("textarea", {
-              id: TEXT_ID,
-              ref: textArea,
-              className: "form-control pair-qr-text",
-              value: text,
-              rows: 4,
-              spellCheck: false,
-              autoComplete: "off",
-              autoCapitalize: "off",
-              autoCorrect: "off",
-              "aria-describedby": HINT_ID,
-              onChange: function (event) {
-                changeText(event.target.value);
-              },
-            }),
-            e(
-              "p",
-              { className: "pair-qr-hint", id: HINT_ID },
-              e("code", null, URL_PLACEHOLDER),
-              " and ",
-              e("code", null, API_KEY_PLACEHOLDER),
-              " become this server's URL and API key."
-            ),
-            PRESETS.map(function (item) {
-              return e(
-                "button",
-                {
-                  key: item.name,
-                  type: "button",
-                  className: "btn btn-secondary btn-sm pair-qr-preset",
-                  onClick: function () {
-                    changeText(item.text);
-                  },
-                },
-                e("img", { className: "pair-qr-icon", src: item.icon, alt: "" }),
-                "Reset to " + item.name
-              );
-            })
-          )
-        : null;
-
       return e(
         "div",
         { className: "pair-qr-panel" },
-        loopback ? loopbackWarning(loopback) : null,
-        qr.keyless ? keylessNotice() : null,
-        qrFrame(qr, preset),
-        e(
-          "div",
-          { className: "pair-qr-bar" },
-          e(
-            "span",
-            { className: "pair-qr-caption", title: captionText },
-            preset
-              ? e("img", { className: "pair-qr-icon", src: preset.icon, alt: "" })
-              : null,
-            e("span", { className: "pair-qr-caption-text" }, captionText)
-          ),
-          e(
-            "button",
-            {
-              type: "button",
-              className: "btn btn-secondary btn-sm",
-              "aria-expanded": editing,
-              "aria-controls": EDITOR_ID,
-              onClick: function () {
-                setEditing(!editing);
-              },
-            },
-            editing ? "Done" : "Edit"
-          )
-        ),
-        editor
+        formatPicker(format, changeFormat, url),
+        custom ? textEditor(text, changeText) : null,
+        usesName ? nameEditor(name, changeName) : null,
+        usesUrl && url && isLoopback(url) ? loopbackWarning(url) : null,
+        format === "StashXR" && !noLogin
+          ? e(StashXrPairing, { key: url, url, credentials })
+          : e(CodeOutput, { format, text, url, credentials, name })
       );
     }
 
@@ -777,7 +859,7 @@
         settingRow(
           "pair-qr",
           "Pair QR",
-          "Generates a QR code for pairing with the URL and API key. The text in the code can be edited.",
+          "Pair PlugVR or StashXR with this server, or make a QR code from custom text.",
           button
         ),
         modal

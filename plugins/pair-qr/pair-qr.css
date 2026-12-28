@@ -1,20 +1,90 @@
-/* As wide as the code. 13rem is the rest of the dialog, so on a short window the
-   code still fits without scrolling, down to 312px. max-width fits it to a phone. */
+/* Reserve space for the format picker, name and dialog chrome. */
 .pair-qr-panel {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  width: clamp(312px, 100vh - 13rem, 624px);
+  gap: 0.9rem;
+  width: clamp(312px, 100vh - 20rem, 624px);
   max-width: 100%;
   margin: 0 auto;
 }
 
-/* The padding is the code's quiet zone, so it scales with the code. */
+.pair-qr-formats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 4px;
+  gap: 3px;
+  border-radius: 10px;
+  background: #101923;
+}
+
+.pair-qr-option {
+  position: relative;
+  margin: 0;
+  cursor: pointer;
+}
+
+.pair-qr-option input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.pair-qr-option span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  color: #becddd;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.pair-qr-option:hover span {
+  background: #233344;
+  color: white;
+}
+
+.pair-qr-option input:checked + span {
+  background: #20436b;
+  border-color: #609fff;
+  color: white;
+}
+
+.pair-qr-option input:focus-visible + span {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+
+.pair-qr-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.pair-qr-option input[value="StashXR"] + span img {
+  box-sizing: border-box;
+  padding: 2px;
+  background: #e8ebf0;
+}
+
+@media (max-width: 26rem), (max-height: 43rem) {
+  .pair-qr-option span {
+    flex-direction: column;
+    padding: 5px 0;
+    gap: 2px;
+    font-size: 0.8125rem;
+  }
+}
+
 .pair-qr-frame {
   box-sizing: border-box;
   width: 100%;
   background: #ffffff;
-  padding: 5.13%;
+  overflow: hidden;
   border-radius: 8px;
 }
 
@@ -68,32 +138,19 @@
   font-weight: 600;
 }
 
-.pair-qr-bar {
+.pair-qr-privacy {
+  text-align: center;
+}
+
+.pair-qr-login {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  gap: 1rem;
 }
 
-.pair-qr-caption {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
+.pair-qr-login .form-control {
+  flex: 1;
   min-width: 0;
-  font-size: 0.875rem;
-  color: var(--bs-secondary-color, #bfccd6);
-}
-
-.pair-qr-caption-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pair-qr-icon {
-  flex: none;
-  width: 20px;
-  height: 20px;
 }
 
 .pair-qr-editor {
@@ -106,10 +163,6 @@
   margin: 0;
   font-size: 0.8125rem;
   color: var(--bs-secondary-color, #bfccd6);
-}
-
-.pair-qr-label:not(:first-child) {
-  margin-top: 0.4rem;
 }
 
 .pair-qr-name-row {
@@ -136,7 +189,7 @@
 }
 
 .pair-qr-text.form-control {
-  min-height: 6rem;
+  min-height: 5rem;
   font-family: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   font-size: 0.8125rem;
   line-height: 1.45;
@@ -157,13 +210,6 @@
   background: rgba(255, 255, 255, 0.08);
   color: inherit;
   font-size: 0.8125rem;
-}
-
-.pair-qr-preset {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  align-self: flex-start;
 }
 
 .pair-qr-fallback {
