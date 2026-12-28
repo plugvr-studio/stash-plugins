@@ -200,7 +200,7 @@
       },
       plays: {
         label: "Play Count",
-        description: "Plays, play history and Last Played",
+        description: "Scene views, play history and Last Played",
         filter: { play_count: { value: 0, modifier: "GREATER_THAN" } },
         // Deletes every recorded play, so play history and Last Played go too.
         mutation: "sceneResetPlayCount(id: $id)",
@@ -762,15 +762,6 @@
       return count.key === key ? count : { state: "counting" };
     }
 
-    function totalCount(count) {
-      if (count.state !== "ready") {
-        return null;
-      }
-      return Object.keys(count.value).reduce(function (sum, kind) {
-        return sum + count.value[kind];
-      }, 0);
-    }
-
     // The panel above the notes: for each chosen kind, the number of scenes it
     // will reset, large, and under them which scenes the reset covers. The
     // panel keeps its height while the numbers are counted again.
@@ -1055,11 +1046,9 @@
         notes(scope)
       );
 
-      const total = totalCount(count);
-      const canReset =
-        kinds.length > 0 &&
-        !(isTagScope(scope) && !tagIds(scope).length) &&
-        total !== 0;
+      const canReset = count.state === "ready" && kinds.some(function (kind) {
+        return count.value[kind] > 0;
+      });
       function cancel() {
         props.onCancel(scope);
       }

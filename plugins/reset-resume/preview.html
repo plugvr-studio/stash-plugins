@@ -177,7 +177,7 @@
     var REPORT =
       '<div class="report-note">If you think this is a problem with the plugin, please report it to the developer on <a href="https://github.com/plugvr-studio/stash-plugins/issues" target="_blank" rel="noopener noreferrer">GitHub</a>.</div>';
     var LABELS = { resume: "Resume Time", plays: "Play Count" };
-    var DESCRIPTIONS = { resume: "Where playback continues", plays: "Plays, play history and Last Played" };
+    var DESCRIPTIONS = { resume: "Where playback continues", plays: "Scene views, play history and Last Played" };
 
     function button(className, label, disabled) {
       return '<button type="button" class="btn ' + className + '"' + (disabled ? " disabled" : "") + ">" + label + "</button>";
@@ -278,7 +278,7 @@
     var states = [
       ["Checking compatibility on load", row(description, button("btn-secondary", "Checking…", true))],
       ["Ready", row(description, options)],
-      ["Dialog: Resume Time, all scenes, counting", dialog({ kinds: ["resume"], counts: "counting", scope: EVERY }), true],
+      ["Dialog: Resume Time, all scenes, counting", dialog({ kinds: ["resume"], counts: "counting", scope: EVERY, disabled: true }), true],
       ["Dialog: Resume Time, all scenes", dialog({ kinds: ["resume"], counts: { resume: 248 }, scope: EVERY }), true],
       ["Dialog: both, all scenes", dialog({ kinds: ["resume", "plays"], counts: { resume: 248, plays: 1 }, scope: EVERY }), true],
       ["Dialog: Play Count only, one tag", dialog({ kinds: ["plays"], tags: ["Virtual Reality"], counts: { plays: 37 }, scope: "Scenes tagged Virtual Reality" }), true],
@@ -286,7 +286,7 @@
       ["Dialog: scenes with tags, none chosen yet", dialog({ kinds: ["resume"], tags: [], message: ["–", "Choose at least one tag", "The scenes are counted when a tag is chosen."], disabled: true }), true],
       ["Dialog: both, two tags, all of them", dialog({ kinds: ["resume", "plays"], tags: ["Virtual Reality", "180°"], matchAll: true, counts: { resume: 12, plays: 0 }, scope: "Scenes tagged Virtual Reality and 180°" }), true],
       ["Dialog: nothing to reset", dialog({ kinds: ["resume"], tags: ["Virtual Reality"], counts: { resume: 0 }, scope: "Scenes tagged Virtual Reality", disabled: true }), true],
-      ["Dialog: count failed", dialog({ kinds: ["resume"], message: ["?", "Could not count the scenes", "Failed to fetch.", true] }), true],
+      ["Dialog: count failed", dialog({ kinds: ["resume"], message: ["?", "Could not count the scenes", "Failed to fetch.", true], disabled: true }), true],
       ["Finding the scenes to reset", row("Finding scenes to reset…", button("btn-secondary", "Resetting…", true))],
       ["Resetting, in batches of 50", row("Resetting Resume Time: 150 of 248 scenes…", button("btn-secondary", "Resetting…", true))],
       ["Done, Resume Time on every scene", row('<span class="text-success">Resume Time reset on 248 scenes.</span>', options)],

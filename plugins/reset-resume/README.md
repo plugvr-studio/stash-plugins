@@ -22,6 +22,9 @@ Stash v0.27.0 or later.
 
 ## Reset scenes
 
+Play Count is Stash's scene view counter. Reset scenes will match an Unwatched
+filter that uses **Play Count = 0**.
+
 The action appears in **Settings → Tools**. **Options…** opens a dialog:
 
 - **What to reset:** switch on **Resume Time**, **Play Count** or both.
@@ -32,9 +35,10 @@ The action appears in **Settings → Tools**. **Options…** opens a dialog:
 - With more than one tag: **Any of these tags** or **All of these tags**.
 - **Include sub-tags** (on by default): a tag also covers the tags under it.
 
-The dialog counts, for each thing you reset, the scenes it will change, and the
-reset runs only after you select the red **Reset** button there. It cannot be
-undone. The dialog remembers your last choice until the page is reloaded.
+The dialog shows how many scenes each option will change. When the count is
+ready and at least one scene can be reset, select the red **Reset** button to
+apply the changes. The reset is permanent. The dialog remembers your last
+choice until the page is reloaded.
 
 <img src="../../docs/screenshots/reset-resume-setting.png" width="770" alt="The Reset resume time and play count row in Settings → Tools, with an Options button">
 
