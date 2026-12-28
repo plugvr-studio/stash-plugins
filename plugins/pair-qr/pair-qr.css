@@ -1,23 +1,26 @@
+/* As wide as the code. 13rem is the rest of the dialog, so on a short window the
+   code still fits without scrolling, down to 312px. max-width fits it to a phone. */
 .pair-qr-panel {
-  --pair-qr-size: min(280px, 70vw);
-  --pair-qr-pad: 16px;
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
-  width: calc(var(--pair-qr-size) + (var(--pair-qr-pad) * 2));
+  width: clamp(312px, 100vh - 13rem, 624px);
+  max-width: 100%;
+  margin: 0 auto;
 }
 
+/* The padding is the code's quiet zone, so it scales with the code. */
 .pair-qr-frame {
-  display: inline-block;
   box-sizing: border-box;
+  width: 100%;
   background: #ffffff;
-  padding: var(--pair-qr-pad);
+  padding: 5.13%;
   border-radius: 8px;
 }
 
 .pair-qr-frame img {
   display: block;
-  width: var(--pair-qr-size);
+  width: 100%;
   height: auto;
   image-rendering: pixelated;
 }
@@ -27,7 +30,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: calc(var(--pair-qr-size) + (var(--pair-qr-pad) * 2));
+  aspect-ratio: 1;
   padding: 1.5rem;
   background: transparent;
   border: 1px dashed var(--bs-border-color, #394b59);
@@ -184,6 +187,11 @@
 
 @media (max-width: 40rem) {
   .modal-dialog.pair-qr-modal {
-    width: auto;
+    max-width: calc(100% - 1rem);
+  }
+
+  .modal-body.pair-qr-body {
+    padding-right: 0.75rem;
+    padding-left: 0.75rem;
   }
 }

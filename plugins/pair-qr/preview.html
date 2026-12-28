@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pair QR variants</title>
   <style>
     body {
@@ -65,7 +66,8 @@
     .stages { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; }
     /* In Stash the dialog's max-width is relative to the window; here each stage
        shrink-wraps the dialog, so that limit would cut it 2rem narrower than its content. */
-    .stages .modal-dialog.pair-qr-modal { max-width: none; }
+    .stages > div { max-width: 100%; }
+    .stages .modal-dialog.pair-qr-modal { max-width: 100%; }
     .modal-dialog { width: auto; max-width: 500px; margin: 0; }
     .modal-content { background: transparent; }
     .modal-header, .modal-body { background: #30404d; color: #f5f8fa; }
