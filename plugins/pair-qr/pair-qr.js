@@ -138,9 +138,6 @@
 
     // ---- End of shared code.
 
-    // Stash's own configuration query, on Stash's own client: it finds the
-    // server behind a proxy at a path, and shares the cache the Security panel
-    // reads, so a newly generated key shows here too.
     const useConfigurationQuery =
       PluginApi.GQL && typeof PluginApi.GQL.useConfigurationQuery === "function"
         ? PluginApi.GQL.useConfigurationQuery
@@ -209,73 +206,83 @@
       return String(name || "").trim() ? name : fallbackName;
     }
 
-    // The configured username also supplies the initial StashXR login name.
-    // Without a username Stash has no login: it answers devices on its own
-    // network without a key, and can't make one. A key left over from removed
-    // credentials works again as soon as any are set, until a new key is
-    // generated. So without a username the code never carries a key.
+    // Each dialog and retry mounts its own subscription. Never consume a
+    // cached result or join an earlier dialog's in-flight network request.
     function useCurrentKey() {
-      let status = "loading";
-      let value = "";
-      let username = "";
-      let error = "";
       if (!useConfigurationQuery) {
-        status = "error";
-        error = NO_CLIENT_MESSAGE;
-      } else {
-        // useConfigurationQuery is fixed at load, so the hooks run in the same
-        // order on every render. cache-and-network shows the cached key at
-        // once and checks it with the server each time the dialog opens.
-        const result = useConfigurationQuery({ fetchPolicy: "cache-and-network" });
-        const general =
-          result &&
-          result.data &&
-          result.data.configuration &&
-          result.data.configuration.general;
-        if (general) {
-          status = "ready";
-          value = typeof general.apiKey === "string" ? general.apiKey : "";
-          username = typeof general.username === "string" ? general.username : "";
-        } else if (result && result.error) {
-          status = "error";
-          error = errorText(result.error, "Could not read the current API key.");
-        }
+        return { error: NO_CLIENT_MESSAGE };
       }
-      return React.useMemo(
-        function () {
-          return {
-            status: status,
-            value: value,
-            username: username,
-            error: error,
-          };
-        },
-        [status, value, username, error]
-      );
+      const result = useConfigurationQuery({
+        fetchPolicy: "no-cache",
+        notifyOnNetworkStatusChange: true,
+        context: { queryDeduplication: false, fetchOptions: { cache: "no-store" } },
+      });
+      if (result?.loading) {
+        return { loading: true };
+      }
+      const general = result?.data?.configuration?.general;
+      if (result?.error || result?.errors?.length || result?.partial ||
+          typeof general?.username !== "string") {
+        return { error: "Could not read the current Stash settings." };
+      }
+      const username = general.username.trim();
+      // Stash can retain an API key after the login has been removed.
+      const apiKey = username && typeof general.apiKey === "string" ? general.apiKey.trim() : "";
+      return { username, apiKey };
     }
 
     function withoutSlash(url) {
       return (url.origin + url.pathname).replace(/\/+$/, "");
     }
 
-    // The address Stash is open at, without a trailing slash. Behind a proxy
-    // at a path, Stash writes the path into <base href>, so this reads it the
-    // way Stash's own getPlatformURL does: https://example.net/stash.
-    function serverUrl() {
+    // Resolve the proxy path against the page itself. An alternate base
+    // never controls where this page requests plugin assets.
+    function destination(base, page) {
       try {
-        const base = document.querySelector("base");
-        const href = (base && base.getAttribute("href")) || "/";
-        return withoutSlash(new URL(href, window.location.href));
-      } catch (err) {
-        return "";
+        const address = new URL(base, page);
+        if (!["http:", "https:"].includes(address.protocol) ||
+            address.username || address.password) {
+          return null;
+        }
+        const url = withoutSlash(address);
+        const otherOrigin = address.origin !== page.origin;
+        return {
+          url,
+          otherOrigin,
+          http: address.protocol === "http:",
+          icons: otherOrigin ? page.origin : url,
+          loopback: isLoopback(address.hostname),
+          sample: address.protocol + "//192.168.1.20" +
+            (address.port ? ":" + address.port : "") + address.pathname.replace(/\/+$/, ""),
+        };
+      } catch {
+        return null;
       }
     }
 
-    // Whether Stash is open at an address that means "this device": another
-    // device scanning a code with it would connect to itself. Only literal
-    // addresses can be checked; a page cannot look up what a name resolves to.
-    function isLoopback(url) {
-      let host = new URL(url).hostname.toLowerCase();
+    function currentDestination() {
+      const base = document.querySelector("base[href]")?.getAttribute("href") || "/";
+      return destination(base, new URL(window.location.href));
+    }
+
+    // Stash's GraphQL client can keep the endpoint it started with, even
+    // after a same-origin change to the reverse proxy path.
+    const pageServer = currentDestination()?.url;
+
+    // The browser may batch a change and a return to the original base
+    // into a single notification. Invalidate those approvals too.
+    function changedBase(record, url) {
+      if (record.type === "attributes") {
+        return record.target.tagName === "BASE" &&
+          destination(record.oldValue || "/", new URL(window.location.href))?.url !== url;
+      }
+      return [...record.addedNodes, ...record.removedNodes].some(node => node.tagName === "BASE");
+    }
+
+    // Only literal addresses can be checked; a page cannot look up what a
+    // name resolves to.
+    function isLoopback(hostname) {
+      let host = hostname.toLowerCase();
       if (host.charAt(0) === "[") {
         host = host.slice(1, -1);
       }
@@ -302,8 +309,23 @@
       }
     }
 
-    // One pass, so a value that happens to contain a placeholder stays as it is.
+    // Version 40, byte mode, error correction M. UTF-16 length is a cheap
+    // lower bound on UTF-8 bytes, including before JSON escaping.
+    const MAX_BYTES = 2331;
+    const TOO_LONG = new Error("QR payload exceeds capacity.");
+
+    // Bound the expansion before building it. Values that contain their own
+    // placeholders are literal, and a long template can still shrink to fit.
     function fillPlaceholders(text, values) {
+      let end = 0;
+      let length = 0;
+      for (const match of text.matchAll(PLACEHOLDERS)) {
+        length += match.index - end + values[match[1]].length;
+        if (length > MAX_BYTES) throw TOO_LONG;
+        end = match.index + match[0].length;
+      }
+      if (length + text.length - end > MAX_BYTES) throw TOO_LONG;
+      if (!end) return text;
       const json = isJsonText(text);
       return text.replace(PLACEHOLDERS, function (match, name) {
         const value = values[name];
@@ -329,10 +351,13 @@
 
     // qrcode.js throws a string when the text does not fit in version 40.
     function isTooLong(err) {
-      return typeof err === "string" && err.indexOf("code length overflow") === 0;
+      return err === TOO_LONG || (typeof err === "string" && err.indexOf("code length overflow") === 0);
     }
 
     function qrDataUrl(text) {
+      if (text.length > MAX_BYTES || new TextEncoder().encode(text).length > MAX_BYTES) {
+        throw TOO_LONG;
+      }
       // qrcode.js under a name of its own and already set to UTF-8 (see its
       // first lines), so no other plugin's copy can replace or change it.
       const qrcode = window.PairQrQrcode;
@@ -356,30 +381,9 @@
       return dataUrl;
     }
 
-    function qrFor(format, text, url, key, name) {
+    function qrFor(format, text, url, apiKey, name) {
       if (format === "Custom" && !text) {
         return { message: "Enter text to generate a QR code." };
-      }
-      const needsKey = format !== "Custom" || text.includes(API_KEY_PLACEHOLDER);
-      let apiKey = "";
-      if (needsKey) {
-        if (key.status === "loading") {
-          return { message: "Loading…" };
-        }
-        if (key.status === "error") {
-          return { error: key.error };
-        }
-        if (key.username) {
-          apiKey = key.value.trim();
-          if (!apiKey) {
-            return { message: format === "StashXR"
-              ? "Stash has no API key yet. Choose Password above or generate an API key in Security."
-              : NO_KEY_MESSAGE };
-          }
-        }
-      }
-      if (!url && (format !== "Custom" || text.includes(URL_PLACEHOLDER))) {
-        return { error: "Could not read the server URL." };
       }
       try {
         const content = payload(format, text, url, apiKey, name);
@@ -388,14 +392,12 @@
         }
         return {
           imageUrl: qrDataUrl(content),
-          keyless: needsKey && !key.username,
-          hasKey: !!apiKey,
         };
       } catch (err) {
         if (isTooLong(err)) {
           return { message: "This text is too long for a QR code." };
         }
-        return { error: errorText(err, "Could not draw the QR code.") };
+        return { error: "Could not draw the QR code." };
       }
     }
 
@@ -405,6 +407,8 @@
           "div",
           { className: "pair-qr-frame" },
           e("img", {
+            // Remove the previous code while the browser decodes its replacement.
+            key: qr.imageUrl,
             src: qr.imageUrl,
             alt: format === "Custom" ? "QR code with custom text" : format + " pairing QR code",
           })
@@ -460,19 +464,7 @@
       );
     }
 
-    // url with a sample LAN host in place of its own, keeping the scheme, port
-    // and path.
-    function sampleLanUrl(url) {
-      try {
-        const sample = new URL(url);
-        sample.hostname = "192.168.1.20";
-        return withoutSlash(sample);
-      } catch (err) {
-        return "http://192.168.1.20:9999";
-      }
-    }
-
-    function loopbackWarning(url) {
+    function loopbackWarning({ url, sample }) {
       return e(
         "div",
         { className: "alert alert-warning pair-qr-warning" },
@@ -480,7 +472,7 @@
         " This code holds ",
         e("code", null, url),
         ", which points to the scanning device itself. Open Stash at its network address, such as ",
-        e("code", null, sampleLanUrl(url)),
+        e("code", null, sample),
         ", and generate the code there."
       );
     }
@@ -489,8 +481,8 @@
       return e(
         "div",
         { className: "alert alert-info pair-qr-notice" },
-        e("strong", null, "Works only on the same network as Stash."),
-        " Stash has no login, so this code has no API key."
+        e("strong", null, "Stash has no login, so this code has no API key."),
+        "Access depends on your Stash and network settings."
       );
     }
 
@@ -717,59 +709,76 @@
       );
     }
 
-    function CodeOutput({ format, text, url, credentials, name }) {
+    function CodeOutput({ format, text, url, apiKey, name, keyless }) {
       const qr = React.useMemo(
-        function () {
-          return qrFor(format, text, url, credentials, codeName(name));
-        },
-        [format, text, url, credentials, name]
+        () => qrFor(format, text, url, apiKey, codeName(name)),
+        [format, text, url, apiKey, name]
       );
       return e(
         React.Fragment,
         null,
-        qr.keyless ? keylessNotice() : null,
+        keyless && qr.imageUrl ? keylessNotice() : null,
         qrFrame(qr, format),
-        qrFooter(qr.hasKey)
+        qrFooter(!!apiKey && !!qr.imageUrl)
       );
     }
 
-    function StashXrPairing({ url, credentials }) {
-      const [method, setMethod] = React.useState("apikey");
+    // Mount the encoder or password inputs only after approval. Keying this
+    // component to the reviewed choices drops approval before the next render.
+    function Approval({ destination, custom, children }) {
+      const [approved, setApproved] = React.useState(false);
       return e(
         React.Fragment,
         null,
-        e("div", { className: "pair-qr-login" },
-          e("label", { className: "pair-qr-label", htmlFor: "pair-qr-method" }, "Sign in with"),
-          e("select", {
-            id: "pair-qr-method",
-            className: "form-control",
-            value: method,
-            onChange: function (event) { setMethod(event.target.value); },
-          },
-            e("option", { value: "apikey" }, "API key"),
-            e("option", { value: "password" }, "Password")
-          )
+        e("div", { className: "alert alert-warning pair-qr-warning" },
+          destination.http ? "HTTP can expose credentials in transit. Prefer HTTPS. " : null,
+          destination.otherOrigin
+            ? "This server has a different origin from this page. Verify it before sharing credentials. "
+            : null,
+          custom
+            ? "Check the entire template. Anyone who scans this code can read your API key. Opening a link can put the key in logs."
+            : null
         ),
-        method === "password"
-          ? e(PasswordPairing, { url, username: credentials.username })
-          : e(CodeOutput, { format: "StashXR", url, credentials }),
-        method === "password" ? qrFooter() : null
+        e("button", {
+          type: "button",
+          className: approved ? "btn btn-secondary" : "btn btn-primary",
+          onClick: () => setApproved(!approved),
+        }, approved ? "Cancel approval" : custom ? "Include API key" : "Allow pairing"),
+        approved ? children : null
       );
     }
 
-    function PairQrPanel() {
-      const credentials = useCurrentKey();
+    function methodPicker(method, setMethod) {
+      return e("div", { className: "pair-qr-login" },
+        e("label", { className: "pair-qr-label", htmlFor: "pair-qr-method" }, "Sign in with"),
+        e("select", {
+          id: "pair-qr-method",
+          className: "form-control",
+          value: method,
+          onChange: event => setMethod(event.target.value),
+        },
+          e("option", { value: "apikey" }, "API key"),
+          e("option", { value: "password" }, "Password")
+        )
+      );
+    }
+
+    function PairQrPanel({ server, credentials, retry }) {
       const [format, setFormat] = React.useState(selectedFormat);
       const [text, setText] = React.useState(editedText);
       const [name, setName] = React.useState(editedName);
-      const url = serverUrl();
+      const [method, setMethod] = React.useState("apikey");
+      const url = server?.url;
       const custom = format === "Custom";
       const usesName = format === "PlugVR" || (custom && text.includes(NAME_PLACEHOLDER));
       const usesUrl = !custom || text.includes(URL_PLACEHOLDER);
-      const noLogin = credentials.status === "ready" && !credentials.username;
+      const usesKey = !custom || text.includes(API_KEY_PLACEHOLDER);
+      const canChoose = format === "StashXR" && !!url && !!credentials.username;
+      const password = canChoose && method === "password";
 
       function changeFormat(value) {
         selectedFormat = value;
+        setMethod("apikey");
         setFormat(value);
       }
 
@@ -783,24 +792,100 @@
         setName(value);
       }
 
+      function output() {
+        if ((usesUrl || usesKey) && !server) {
+          return qrFrame({ error: "Use a valid HTTP or HTTPS Stash address without embedded credentials." });
+        }
+        if (usesKey) {
+          if (credentials.loading) return qrFrame({ message: "Loading settings…" });
+          if (credentials.error) {
+            return e(React.Fragment, null,
+              e("div", { className: "alert alert-danger", role: "alert" }, credentials.error),
+              retry && useConfigurationQuery
+                ? e("button", { type: "button", className: "btn btn-primary", onClick: retry }, "Retry")
+                : null
+            );
+          }
+          if (credentials.username && !credentials.apiKey && !password) {
+            return qrFrame({ message: canChoose
+              ? "Stash has no API key yet. Choose Password above or generate an API key in Security."
+              : NO_KEY_MESSAGE });
+          }
+        }
+        const apiKey = usesKey ? credentials.apiKey : "";
+        const content = password
+          ? e(PasswordPairing, { key: JSON.stringify([url, credentials.username]), url, username: credentials.username })
+          : e(CodeOutput, { format, text, url, apiKey, name, keyless: usesKey && !credentials.username });
+        if ((password || apiKey) && (custom || server.http || server.otherOrigin)) {
+          return e(Approval, {
+            key: JSON.stringify([url, format, method, custom && text, custom && name]),
+            destination: server,
+            custom,
+          }, content);
+        }
+        return content;
+      }
+
       return e(
         "div",
         { className: "pair-qr-panel" },
-        formatPicker(format, changeFormat, url),
+        formatPicker(format, changeFormat, server?.icons || window.location.origin),
         custom ? textEditor(text, changeText) : null,
         usesName ? nameEditor(name, changeName) : null,
-        usesUrl && url && isLoopback(url) ? loopbackWarning(url) : null,
-        format === "StashXR" && !noLogin
-          ? e(StashXrPairing, { key: url, url, credentials })
-          : e(CodeOutput, { format, text, url, credentials, name })
+        (usesUrl || usesKey) && url
+          ? e("div", { className: "pair-qr-hint", style: { overflowWrap: "anywhere" } },
+              custom ? "Stash server " : "Pair with ", e("code", null, url))
+          : null,
+        usesUrl && server?.loopback ? loopbackWarning(server) : null,
+        canChoose ? methodPicker(method, setMethod) : null,
+        output(),
+        password ? qrFooter() : null
       );
+    }
+
+    function SettingsPanel({ server, retry }) {
+      const credentials = useCurrentKey();
+      // A late query result may render before the base observer runs.
+      if (currentDestination()?.url !== server.url) return null;
+      return e(PairQrPanel, { server, credentials, retry });
+    }
+
+    function PairQrSession() {
+      const [attempt, setAttempt] = React.useState(0);
+      const server = currentDestination();
+      const url = server?.url;
+      function retry() {
+        setAttempt(value => value + 1);
+      }
+      React.useLayoutEffect(function () {
+        if (!window.MutationObserver) return;
+        const observer = new MutationObserver(records => {
+          if (currentDestination()?.url !== url || records.some(record => changedBase(record, url))) {
+            retry();
+          }
+        });
+        observer.observe(document.head, {
+          childList: true, subtree: true, attributeOldValue: true, attributeFilter: ["href"],
+        });
+        return () => observer.disconnect();
+      }, [url]);
+
+      // Unmount the request, password fields, image and approvals together.
+      // Returning to the original address always mounts a fresh query.
+      if (!server || server.url !== pageServer) {
+        return e(PairQrPanel, {
+          server,
+          credentials: { error: "The Stash address changed. Reload the intended server page to pair." },
+        });
+      }
+      return e(SettingsPanel, { key: attempt, server, retry });
     }
 
     function PlainDialog(props) {
       return e(
         "div",
         { className: "pair-qr-fallback", role: "dialog", "aria-label": "Pair QR" },
-        e(PairQrPanel),
+        e(PairQrSession),
         e(
           "button",
           {
@@ -834,7 +919,7 @@
           dialogClassName: "pair-qr-modal",
         },
         e(Header, { closeButton: true }, e(Title, null, "Pair QR")),
-        e(Body, { className: "pair-qr-body" }, e(PairQrPanel))
+        e(Body, { className: "pair-qr-body" }, e(PairQrSession))
       );
     }
 

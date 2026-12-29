@@ -32,7 +32,9 @@ and 3S.
 
 ### Pair QR
 
-In **Settings → Security**, next to the API key. The QR code in the screenshot holds a sample URL and key.
+In **Settings → Security**, next to the API key. Check the destination before pairing.
+Prefer HTTPS. If the server address or proxy path changes, reload the intended
+server page before pairing. The screenshot uses a sample URL and key.
 Choose PlugVR (the default), StashXR or Custom. See the [format guide](plugins/pair-qr#use-pair-qr) or open the [interactive demo](plugins/pair-qr/preview.html) from a local checkout.
 
 <img src="docs/screenshots/pair-qr-setting.png" width="771" alt="The Pair QR row in Settings → Security, with a Show QR code button">
@@ -42,7 +44,10 @@ Choose PlugVR (the default), StashXR or Custom. See the [format guide](plugins/p
 ### Reset resume time and play count
 
 In **Settings → Tools**. **Options…** opens a dialog: reset Resume Time, Play Count or both, on every scene or
-only on scenes with the tags you pick. The dialog shows how many scenes will be reset before you confirm.
+only on scenes with the tags you pick. Changes to the selection or the values
+being reset require another confirmation. Pause playback until the reset
+finishes. Switching settings tabs leaves the job running. Return to **Tools**
+for progress, results or a review of the remaining scenes.
 
 <img src="docs/screenshots/reset-resume-setting.png" width="770" alt="The Reset resume time and play count row in Settings → Tools, with an Options button">
 
@@ -51,6 +56,7 @@ only on scenes with the tags you pick. The dialog shows how many scenes will be 
 ### Delete from Player
 
 In the scene player's control bar. The size belongs to the video playing in Stash.
+Moving to another scene dismisses the shortcut's delete confirmation.
 [Choose whether to show the button and file size](plugins/delete-from-player#settings)
 in the plugin settings.
 
@@ -65,18 +71,50 @@ Open an issue at
 
 ## How publishing works
 
-This repository uses the
-[Stash plugins source template](https://github.com/stashapp/plugins-repo-template).
-On every push to `main` that changes `plugins/`, GitHub Actions runs
-`build_site.sh`, which zips each folder in `plugins/` and writes `index.yml`,
-then deploys both to GitHub Pages.
+GitHub Actions runs the plugin tests, isolated build tests and package checks
+on pull requests. Pushes to `main` affecting plugins, vendored code, build
+scripts, tests or workflows also run these checks. Only successful pushes
+or manual runs on `main` can publish the verified packages to GitHub Pages.
+The deployment job alone has publishing permissions. Deployments run one at
+a time. Each job checks the current history of `main` before publishing and
+skips builds superseded by changes to the paths in the workflow's push filter.
 
 A plugin's id is the name of its `.yml` file (`pair-qr`, `reset-resume`,
 `delete-from-player`). Stash installs each plugin into a folder with that name,
-so do not rename them. Stash offers an update whenever a plugin folder has a
-newer commit.
+so keep these IDs stable. Each index version combines the manifest version
+and the short Git hash of the last change to that plugin, excluding Markdown
+and `preview.html`. Documentation-only commits do not trigger plugin updates.
+Local builds append `-dirty` to an affected plugin's version when any packaged
+file differs from `HEAD`. Set `RELEASE=1` to reject these inputs, as CI does.
+
+### Local verification
+
+Use a checkout with Git history, Node.js, Bash, Ruby 3.1 or later, Info-ZIP
+(`zip` and `unzip`) and `sha256sum`. From the repository root, run
+
+```sh
+node scripts/check.js
+node --test
+ruby test/workflow.rb
+bash test/build-site.sh
+bash build_site.sh _site/main
+ruby scripts/check-yaml.rb plugins/*/*.yml _site/main/index.yml
+```
+
+`bash build_site.sh` defaults to `_site`. The only other output location
+is `_site/main`, which preserves the public `/main/index.yml` path. Both
+commands replace the generated `_site` tree after validating the staged
+index and each ZIP against its manifest and source files. The builder fixes
+timestamps and permissions on temporary copies so repeated builds produce
+identical archives. [The installation check](scripts/check-installed.js)
+lists required files independently, loads each ZIP's scripts in manifest
+order with a minimal Stash API and exercises the bundled QR encoder. Update
+that checklist when changing the files a plugin needs. Keep unrelated
+files outside `_site`. The builder refuses symlinks and unrecognized output.
 
 ## License
 
 [AGPL-3.0](LICENCE). `plugins/pair-qr/qrcode.js` is the QR Code Generator for
 JavaScript by Kazuhiko Arase, licensed under the MIT license.
+See [vendored JavaScript](docs/vendor/README.md) for the encoder and demo
+dependencies, versions and checksums.

@@ -156,24 +156,6 @@
       return number + " " + FILE_SIZE_UNITS[unit];
     }
 
-    // ScenePage renders this keyed action inside its operations menu even when
-    // the menu is closed. Its callback opens Stash's own DeleteScenesDialog.
-    function findDeleteAction(node) {
-      for (const child of Array.isArray(node) ? node : [node]) {
-        if (!React.isValidElement(child)) {
-          continue;
-        }
-        if (child.key === "delete-scene" && typeof child.props.onClick === "function") {
-          return child.props.onClick;
-        }
-        const action = findDeleteAction(child.props.children);
-        if (action) {
-          return action;
-        }
-      }
-      return null;
-    }
-
     async function leaveFullscreen(button) {
       const fullscreen = document.fullscreenElement || document.webkitFullscreenElement;
       if (fullscreen?.contains(button)) {
@@ -229,11 +211,13 @@
         }
 
         let opening = false;
-        button.addEventListener("keydown", (event) => {
-          if (event.key === "Enter" || event.key === " ") {
+        // Stash intercepts Space during capture to toggle playback. Keep
+        // the button's native keyboard click without triggering the player.
+        function protectButtonKey(event) {
+          if (event.target === button && (event.key === "Enter" || event.key === " ")) {
             event.stopPropagation();
           }
-        });
+        }
         button.addEventListener("click", async (event) => {
           event.stopPropagation();
           const scenePath = window.location.pathname;
@@ -280,7 +264,9 @@
         observer.observe(container, { childList: true, subtree: true });
         const resize = new ResizeObserver(mountButton);
         resize.observe(container);
+        document.addEventListener("keydown", protectButtonKey, true);
         return () => {
+          document.removeEventListener("keydown", protectButtonKey, true);
           observer.disconnect();
           resize.disconnect();
           button.remove();
@@ -290,59 +276,82 @@
       return null;
     }
 
-    function SceneWithDeleteControl({ action, result, sceneId, fileSize }) {
-      const target = React.useRef(null);
-      let closeStaleDialog;
+    // ScenePage reuses its own dialog when advancing the queue. Render a
+    // separate instance of the same Stash component, keyed to one scene.
+    // No menu, picker or other element in the host tree needs to be patched.
+    function SceneDeleteShortcut({ scene, onDelete, loadDialog }) {
+      const [Dialog, setDialog] = React.useState(null);
+      const [confirmation, setConfirmation] = React.useState(null);
+      const active = React.useRef(null);
 
-      // Stash reuses ScenePage when advancing its queue. Its open dialog would
-      // otherwise follow the new scene and could confirm deletion of that file.
-      const confirmation = target.current;
-      if (confirmation) {
-        const { id, path } = confirmation;
-        const children = result.props.children.slice();
-        const index = children.findIndex((child) =>
-          React.isValidElement(child) &&
-          Array.isArray(child.props.selected) &&
-          child.props.selected.length === 1 &&
-          child.props.selected[0]?.id === sceneId &&
-          typeof child.props.onClose === "function"
-        );
-        if (index !== -1) {
-          const dialog = children[index];
-          const close = (deleted) => {
-            if (target.current === confirmation) {
-              target.current = null;
-              dialog.props.onClose(deleted && path === window.location.pathname);
-              if (!deleted && path === window.location.pathname) {
-                window.requestAnimationFrame(() => {
-                  if (path === window.location.pathname && document.activeElement === document.body) {
-                    // Closing can recreate the player, so focus its live control.
-                    document.querySelector("#VideoJsPlayer ." + BUTTON_CLASS)
-                      ?.focus({ preventScroll: true });
-                  }
-                });
-              }
+      React.useLayoutEffect(() => {
+        let mounted = true;
+        // A replaced host loader must re-establish identity before use.
+        setDialog(null);
+        setConfirmation(null);
+        async function prepare() {
+          try {
+            const component = pluginComponent(await loadDialog(), "default");
+            if (mounted && component) {
+              setDialog(() => component);
             }
-          };
-          if (id === sceneId && path === window.location.pathname) {
-            children[index] = React.cloneElement(dialog, { onClose: close });
-          } else {
-            children[index] = null;
-            closeStaleDialog = close;
+          } catch (error) {
+            console.error("Delete from Player could not load Stash's confirmation dialog.", error);
           }
-          result = React.cloneElement(result, null, ...children);
+        }
+        prepare();
+        return () => {
+          mounted = false;
+          active.current = null;
+        };
+      }, [loadDialog]);
+
+      if (!Dialog) return null;
+
+      function open(path) {
+        if (active.current) return;
+        active.current = { scene, path };
+        setConfirmation(active.current);
+      }
+
+      function close(deleted) {
+        if (active.current !== confirmation) return;
+        active.current = null;
+        setConfirmation(null);
+        const { path } = confirmation;
+        if (path !== window.location.pathname) return;
+        if (deleted) {
+          onDelete();
+        } else {
+          window.requestAnimationFrame(() => {
+            if (path === window.location.pathname && document.activeElement === document.body) {
+              document.querySelector("#VideoJsPlayer ." + BUTTON_CLASS)
+                ?.focus({ preventScroll: true });
+            }
+          });
         }
       }
 
-      React.useLayoutEffect(() => {
-        closeStaleDialog?.(false);
-      }, [closeStaleDialog]);
+      return e(
+        React.Fragment,
+        null,
+        e(PlayerDeleteControl, {
+          action: open,
+          sceneId: scene.id,
+          // Stash puts the primary file first and uses it for scene playback.
+          fileSize: formatFileSize(scene.files?.[0]?.size),
+        }),
+        confirmation && e(Dialog, { selected: [confirmation.scene], onClose: close })
+      );
+    }
 
-      function open(path) {
-        target.current = { id: sceneId, path };
-        action();
+    PluginApi.patch.after("ScenePage", (props, ...args) => {
+      const result = args[args.length - 1];
+      const { scene, onDelete } = props;
+      const loadDialog = PluginApi.loadableComponents?.DeleteScenesDialog;
+      if (!scene?.id || typeof onDelete !== "function" || typeof loadDialog !== "function") {
+        return result;
       }
-
       return e(
         React.Fragment,
         null,
@@ -350,24 +359,9 @@
         e(
           PluginBoundary,
           { label: "Delete from Player" },
-          e(PlayerDeleteControl, { action: open, sceneId, fileSize })
+          e(SceneDeleteShortcut, { key: scene.id, scene, onDelete, loadDialog })
         )
       );
-    }
-
-    PluginApi.patch.after("ScenePage", (props, ...args) => {
-      const result = args[args.length - 1];
-      const action = findDeleteAction(result);
-      if (!action || !props.scene?.id || !Array.isArray(result.props.children)) {
-        return result;
-      }
-      return e(SceneWithDeleteControl, {
-        action,
-        result,
-        sceneId: props.scene.id,
-        // Stash puts the primary file first and uses it for scene playback.
-        fileSize: formatFileSize(props.scene.files?.[0]?.size),
-      });
     });
   }
 })();

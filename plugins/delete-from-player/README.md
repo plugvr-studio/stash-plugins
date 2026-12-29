@@ -19,6 +19,10 @@ If you've already added the PlugVR source, start at step 3. To update, open
 
 Stash v0.28.0 or later.
 
+The shortcut uses Stash's built-in Delete Scenes dialog. If Stash cannot
+provide that dialog or the scene page's deletion callback, the shortcut
+stays hidden. Stash's own scene menu remains available.
+
 ## Settings
 
 In **Settings → Plugins**, find **Delete from Player** and expand its settings
@@ -38,7 +42,10 @@ before confirming. If the scene has multiple files, Stash shows which paths it
 will delete.
 
 Opening the dialog from fullscreen returns to the scene page so the
-confirmation is visible.
+confirmation is visible. If the queue moves to another scene while the
+confirmation is open, the plugin dismisses it. Select **Delete scene** again
+to review the new scene. Moving to another scene cannot cancel a deletion
+you already confirmed.
 
 <img src="../../docs/screenshots/delete-player-controls.png" width="770" alt="Stash player controls with a trash button and video file size next to fullscreen">
 

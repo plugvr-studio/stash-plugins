@@ -108,13 +108,16 @@
       <p class="lead">Choose a pairing app or type your own text. Use sample credentials only.</p>
       <label class="field" for="scenario">Sample server</label>
       <select class="form-control" id="scenario">
-        <option value="ready">API key enabled</option>
+        <option value="ready">HTTPS with an API key</option>
+        <option value="http">HTTP on a local network</option>
+        <option value="alternate">Different origin</option>
+        <option value="invalid">Invalid server address</option>
         <option value="keyless">No login</option>
         <option value="proxy">Reverse proxy</option>
         <option value="loopback">Localhost</option>
         <option value="missing">Login without an API key</option>
-        <option value="loading">Loading settings</option>
-        <option value="error">Settings unavailable</option>
+        <option value="loading">Refreshing cached settings</option>
+        <option value="error">Settings unavailable (retry succeeds)</option>
       </select>
       <div class="field">Encoded text <span id="bytes"></span></div>
       <pre id="payload"></pre>
@@ -122,8 +125,8 @@
     </aside>
     <div id="stage"></div>
   </main>
-  <script src="../../docs/vendor/preact-10.27.2/preact.umd.js"></script>
-  <script src="../../docs/vendor/preact-10.27.2/hooks.umd.js"></script>
+  <script src="../../docs/vendor/preact-10.27.3/preact.umd.js"></script>
+  <script src="../../docs/vendor/preact-10.27.3/hooks.umd.js"></script>
   <script src="qrcode.js"></script>
   <script>
     // A small local stand-in for Stash. Render the plugin itself and capture
@@ -132,7 +135,15 @@
     const stage = document.getElementById("stage");
     const scenario = document.getElementById("scenario");
     const base = document.createElement("base");
-    const iconRoot = new URL("icons/", location.href);
+    const iconRoot = new window.URL("icons/", location.href);
+    // Simulate the Stash page address while the demo runs from a local file.
+    // Keep the real URL parser for the base and every other address.
+    let pageUrl;
+    class URL extends window.URL {
+      constructor(value, origin) {
+        super(value === location.href && !origin ? pageUrl : value, origin);
+      }
+    }
     let settingPatch;
     let encoded = "";
     let passwordHidden = false;
@@ -178,14 +189,17 @@
     Modal.Title = props => h("h2", { class: "modal-title" }, props.children);
     Modal.Body = props => h("div", { class: "modal-body " + props.className }, props.children);
 
+    let failedAttempt;
     function useConfigurationQuery() {
-      if (scenario.value === "loading") return {};
-      if (scenario.value === "error") return { error: "Could not read the current API key." };
+      const request = preactHooks.useRef(null);
+      if (scenario.value === "error" && !failedAttempt) failedAttempt = request;
+      const loading = scenario.value === "loading";
+      const error = scenario.value === "error" && failedAttempt === request;
       const general = {
-        apiKey: scenario.value === "missing" ? "" : "demo.key.example",
+        apiKey: loading || error ? "old.demo.key" : scenario.value === "missing" ? "" : "demo.key.example",
         username: scenario.value === "keyless" ? "" : "demo",
       };
-      return { data: { configuration: { general } } };
+      return { loading, error, data: { configuration: { general } } };
     }
 
     window.PluginApi = {
@@ -207,14 +221,30 @@
       GQL: { useConfigurationQuery },
       patch: { after(name, patch) { settingPatch = patch; } },
     };
-  </script>
-  <script src="pair-qr.js"></script>
-  <script>
+    // Each scenario represents a separate page load with its own Stash client.
+    // Resolve the script locally before installing a simulated proxy base.
+    const pluginUrl = new window.URL("pair-qr.js", location.href).href;
+    let pluginScript;
     function refresh() {
-      base.href = scenario.value === "loopback" ? "http://localhost:9999/"
-        : scenario.value === "proxy" ? "https://example.net/stash/"
-        : "http://192.168.1.100:9999/";
-      render(settingPatch({ id: "maxSessionAge" }, null), stage);
+      render(null, stage);
+      pluginScript?.remove();
+      failedAttempt = null;
+      pageUrl = scenario.value === "loopback" ? "http://localhost:9999/"
+        : scenario.value === "http" ? "http://192.168.1.100:9999/"
+        : "https://stash.example.com/";
+      base.href = scenario.value === "proxy" ? pageUrl + "stash/"
+        : scenario.value === "alternate" ? "https://other.example.com/stash/"
+        : scenario.value === "invalid" ? "ftp://stash.example.com/"
+        : pageUrl;
+      const script = document.createElement("script");
+      pluginScript = script;
+      script.src = pluginUrl;
+      script.onload = function () {
+        if (script !== pluginScript) return;
+        render(settingPatch({ id: "maxSessionAge" }, null), stage);
+        stage.querySelector("#pair-qr button").click();
+      };
+      document.head.appendChild(script);
     }
     // Keep resources local when the sample Stash base URL changes.
     for (const link of document.querySelectorAll("link")) link.href = link.href;
@@ -223,7 +253,6 @@
     document.head.appendChild(base);
     scenario.addEventListener("change", refresh);
     refresh();
-    stage.querySelector("#pair-qr button").click();
   </script>
 </body>
 </html>

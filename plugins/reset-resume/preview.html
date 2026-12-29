@@ -155,6 +155,7 @@
     .report-note a { color: #48aff0; font-weight: 600; text-decoration: underline; }
     .alert-danger p { margin: 0; }
     .text-success { color: #3dcc91; }
+    .alert-warning { padding: 0.75rem; background: #574224; border-radius: 0.25rem; }
     .alert-danger {
       background: rgba(219, 55, 55, 0.18);
       border: 1px solid #db3737;
@@ -197,6 +198,8 @@
     }
 
     var options = button("btn-secondary", "Options…");
+    var review = '<div style="display:flex;flex-wrap:wrap;gap:0.5rem">' +
+      button("btn-secondary", "Review remaining…") + button("btn-secondary", "New reset…") + "</div>";
     var description = "Set Resume Time or Play Count to 0 for every scene, or for scenes with chosen tags.";
 
     function toggle(on, content) {
@@ -258,17 +261,22 @@
         kept.slice(0, -1).join(", ") + " and " + kept[kept.length - 1] + " are kept.";
       var notes = '<div class="notes"><div class="muted">' + TICK + keptText + "</div>" +
         (kinds.indexOf("plays") >= 0 ? '<div class="muted">' + HISTORY + "Resetting Play Count also clears the play history and Last Played.</div>" : "") +
+        '<p style="margin:0.65rem 0 0">Pause playback until the reset finishes. New activity after the final check can be cleared. The reset continues if you switch tabs. Return to Tools to check progress.</p>' +
         '<div class="text-danger">' + WARNING + "This cannot be undone.</div></div>";
 
       var title = kinds.length ? "Reset " + kinds.map(function (k) { return LABELS[k]; }).join(" and ") : "Reset";
       var resetLabel = kinds.length === 2 ? "Reset both" : kinds.length ? "Reset " + LABELS[kinds[0]] : "Reset";
 
+      var choices = d.retry
+        ? "<p>" + d.retry + "</p><p>Only still eligible scenes from the previous reset are included. Confirmed resets are excluded. Check for new activity before retrying.</p>"
+        : '<div class="section-label">What to reset</div>' + cards +
+          '<div class="section-label">Which scenes</div>' + segmented(["All scenes", "Scenes with tags"], d.tags ? 1 : 0) + tagOptions;
+      var warning = d.changes ? '<p class="alert-warning">' + d.changes +
+        " Nothing was written. Review the updated selection and confirm again.</p>" : "";
       return '<div class="stage"><div class="modal-dialog"><div class="modal-content">' +
         '<div class="modal-header"><div class="modal-title">' + title + "</div>" +
         '<button class="close" type="button" aria-label="Close">×</button></div>' +
-        '<div class="modal-body"><div class="section-label">What to reset</div>' + cards +
-        '<div class="section-label">Which scenes</div>' + segmented(["All scenes", "Scenes with tags"], d.tags ? 1 : 0) +
-        tagOptions + summary + notes + "</div>" +
+        '<div class="modal-body">' + choices + warning + summary + notes + "</div>" +
         '<div class="modal-footer">' + button("btn-secondary", "Cancel") +
         button("btn-danger", resetLabel, d.disabled) + "</div>" +
         "</div></div></div>";
@@ -281,13 +289,16 @@
       ["Dialog: Resume Time, all scenes, counting", dialog({ kinds: ["resume"], counts: "counting", scope: EVERY, disabled: true }), true],
       ["Dialog: Resume Time, all scenes", dialog({ kinds: ["resume"], counts: { resume: 248 }, scope: EVERY }), true],
       ["Dialog: both, all scenes", dialog({ kinds: ["resume", "plays"], counts: { resume: 248, plays: 1 }, scope: EVERY }), true],
+      ["Dialog: both, VR tag", dialog({ kinds: ["resume", "plays"], tags: ["VR"], counts: { resume: 10, plays: 3 }, scope: "Scenes tagged VR" }), true],
       ["Dialog: Play Count only, one tag", dialog({ kinds: ["plays"], tags: ["Virtual Reality"], counts: { plays: 37 }, scope: "Scenes tagged Virtual Reality" }), true],
       ["Dialog: nothing chosen to reset", dialog({ kinds: [], message: ["–", "Choose what to reset", "Turn on Resume Time, Play Count or both."], disabled: true }), true],
       ["Dialog: scenes with tags, none chosen yet", dialog({ kinds: ["resume"], tags: [], message: ["–", "Choose at least one tag", "The scenes are counted when a tag is chosen."], disabled: true }), true],
       ["Dialog: both, two tags, all of them", dialog({ kinds: ["resume", "plays"], tags: ["Virtual Reality", "180°"], matchAll: true, counts: { resume: 12, plays: 0 }, scope: "Scenes tagged Virtual Reality and 180°" }), true],
       ["Dialog: nothing to reset", dialog({ kinds: ["resume"], tags: ["Virtual Reality"], counts: { resume: 0 }, scope: "Scenes tagged Virtual Reality", disabled: true }), true],
       ["Dialog: count failed", dialog({ kinds: ["resume"], message: ["?", "Could not count the scenes", "Failed to fetch.", true], disabled: true }), true],
-      ["Finding the scenes to reset", row("Finding scenes to reset…", button("btn-secondary", "Resetting…", true))],
+      ["Checking the selection", row("Checking the reviewed scenes…", button("btn-secondary", "Resetting…", true))],
+      ["Dialog: same count, different scenes", dialog({ kinds: ["resume"], counts: { resume: 248 }, scope: EVERY, changes: "Resume Time changed. 1 added, 1 removed, 0 updated." }), true],
+      ["Dialog: new activity", dialog({ kinds: ["resume", "plays"], counts: { resume: 248, plays: 1 }, scope: EVERY, changes: "Play Count changed. 0 added, 0 removed, 1 updated." }), true],
       ["Resetting, in batches of 50", row("Resetting Resume Time: 150 of 248 scenes…", button("btn-secondary", "Resetting…", true))],
       ["Done, Resume Time on every scene", row('<span class="text-success">Resume Time reset on 248 scenes.</span>', options)],
       ["Done, both, one had nothing to reset", row('<span class="text-success">Resume Time reset on 248 scenes. Play Count had nothing to reset.</span>', options)],
@@ -301,16 +312,17 @@
         button("btn-secondary", "Options…", true)
       )],
       ["Reset failed before any scene changed", row(
-        errorText("Resume Time reset failed. Database is locked"),
+        errorText("Could not verify the selection. Database is locked"),
         options
       )],
       ["Reset stopped partway", row(
-        errorText("Resume Time reset stopped after 150 of 248 scenes. Database is locked. Play Count was not reset. Run the reset again with the same choice to reset the rest"),
-        options
+        errorText("Reset stopped. Database is locked. Resume Time: 147 confirmed, 1 failed, 2 unknown, 98 unattempted. Play Count: 0 confirmed, 0 failed, 0 unknown, 3 unattempted. Writes with unknown outcomes may have taken effect. Review the remaining scenes before retrying."),
+        review
       )],
+      ["Dialog: review remaining scenes", dialog({ kinds: ["resume", "plays"], counts: { resume: 99, plays: 3 }, scope: "Remaining scenes from the previous reset", retry: "Any of these tags: Virtual Reality, 3D. Sub-tags included." }), true],
       ["Second reset failed after the first finished", row(
-        errorText("Resume Time was reset on 248 scenes. Play Count reset failed. Database is locked. Run the reset again with the same choice to reset the rest"),
-        options
+        errorText("Reset stopped. Failed to fetch. Resume Time: 248 confirmed, 0 failed, 0 unknown, 0 unattempted. Play Count: 0 confirmed, 0 failed, 3 unknown, 0 unattempted. Writes with unknown outcomes may have taken effect. Review the remaining scenes before retrying."),
+        review
       )],
       ["Plugin crashed while rendering", '<div class="alert alert-danger" role="alert">' +
         '<p style="margin: 0">Reset resume time and play count failed and was disabled so Stash can keep working.</p>' +

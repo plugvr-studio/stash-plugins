@@ -153,24 +153,6 @@
       }
     `;
 
-    const SCENE_IDS_QUERY = `
-      query ResetResumeScenes($scene_filter: SceneFilterType) {
-        findScenes(scene_filter: $scene_filter, filter: { per_page: -1 }) {
-          scenes {
-            id
-          }
-        }
-      }
-    `;
-
-    const SCENE_COUNT_QUERY = `
-      query ResetResumeCount($scene_filter: SceneFilterType) {
-        findScenes(scene_filter: $scene_filter, filter: { per_page: 1 }) {
-          count
-        }
-      }
-    `;
-
     // Scenes reset per request. Each is its own small write in Stash, and a
     // request that fails stops the run, so a failure leaves few scenes unknown.
     const BATCH_SIZE = 50;
@@ -298,12 +280,26 @@
       return { client: client, gql: gql };
     }
 
-    function query(stash, text, variables) {
-      return stash.client
-        .query({ query: stash.gql(text), variables: variables, fetchPolicy: "no-cache" })
-        .then(function (result) {
-          return result && result.data;
-        });
+    function responseError(result) {
+      return result && (result.error || (result.errors && result.errors[0]));
+    }
+
+    async function query(stash, text, variables) {
+      const result = await stash.client.query({
+        query: stash.gql(text),
+        variables: variables,
+        fetchPolicy: "no-cache",
+        errorPolicy: "none",
+        context: { queryDeduplication: false },
+      });
+      const error = responseError(result);
+      if (error) {
+        throw error;
+      }
+      if (result && (result.loading || result.partial)) {
+        throw new Error("Stash returned an incomplete response.");
+      }
+      return result && result.data;
     }
 
     async function checkCompatibility() {
@@ -341,7 +337,7 @@
           return tag && tag.id;
         })
         .filter(function (id) {
-          return (typeof id === "string" && id !== "") || typeof id === "number";
+          return (typeof id === "string" && id.trim() !== "") || Number.isSafeInteger(id);
         })
         .map(String);
     }
@@ -353,8 +349,8 @@
       const filter = Object.assign({}, KINDS[kind].filter);
       if (isTagScope(scope)) {
         const ids = tagIds(scope);
-        if (!ids.length) {
-          throw new Error("No tag is chosen.");
+        if (!ids.length || ids.length !== scope.tags.length) {
+          throw new Error("Choose valid tags.");
         }
         filter.tags = {
           value: ids,
@@ -365,45 +361,62 @@
       return filter;
     }
 
-    async function sceneIds(stash, scope, kind) {
-      const data = await query(stash, SCENE_IDS_QUERY, {
+    async function sceneValues(stash, scope, kind, remaining) {
+      const field = kind === "resume" ? "resume_time" : "play_count";
+      const data = await query(stash, `
+        query ResetResumeScenes($scene_filter: SceneFilterType) {
+          findScenes(scene_filter: $scene_filter, filter: { per_page: -1 }) {
+            scenes { id ${field} }
+          }
+        }
+      `, {
         scene_filter: sceneFilter(scope, kind),
       });
       const scenes = data && data.findScenes && data.findScenes.scenes;
       if (!Array.isArray(scenes)) {
         throw new Error("Stash did not return the list of scenes.");
       }
-      return scenes
-        .map(function (scene) {
-          return scene && scene.id;
-        })
-        .filter(function (id) {
-          return typeof id === "string" && id !== "";
-        });
+      const values = new Map();
+      for (const scene of scenes) {
+        if (!scene || typeof scene.id !== "string" || !scene.id.trim()) {
+          throw new Error("Stash returned an invalid scene ID.");
+        }
+        const value = scene[field];
+        if (!Number.isFinite(value) || value <= 0 ||
+            (values.has(scene.id) && values.get(scene.id) !== value)) {
+          throw new Error("Stash returned an invalid " + KINDS[kind].label + " value.");
+        }
+        if (!remaining || remaining[kind].has(scene.id)) values.set(scene.id, value);
+      }
+      return values;
     }
 
-    // { resume: 12, plays: 4 }: the scenes each chosen kind would reset.
-    async function countScenes(scope) {
-      const stash = stashClient();
-      const kinds = chosenKinds(scope);
-      const counts = await Promise.all(
-        kinds.map(function (kind) {
-          return query(stash, SCENE_COUNT_QUERY, {
-            scene_filter: sceneFilter(scope, kind),
-          }).then(function (data) {
-            const count = data && data.findScenes && data.findScenes.count;
-            if (typeof count !== "number") {
-              throw new Error("Stash did not return the number of scenes.");
-            }
-            return count;
-          });
-        })
-      );
-      const result = {};
-      kinds.forEach(function (kind, i) {
-        result[kind] = counts[i];
-      });
-      return result;
+    // Both the preview and the final check use the same eligibility rules.
+    // A retry can only narrow the original selection, independently per kind.
+    async function snapshot(stash, scope, remaining) {
+      const values = {};
+      await Promise.all(chosenKinds(scope).map(async function (kind) {
+        values[kind] = await sceneValues(stash, scope, kind, remaining);
+      }));
+      return values;
+    }
+
+    function selectionChanges(kinds, reviewed, fresh) {
+      const changes = [];
+      for (const kind of kinds) {
+        let added = 0;
+        let updated = 0;
+        for (const [id, value] of fresh[kind]) {
+          if (!reviewed[kind].has(id)) added += 1;
+          else if (reviewed[kind].get(id) !== value) updated += 1;
+        }
+        const removed = reviewed[kind].size - fresh[kind].size + added;
+        if (added || removed || updated) {
+          changes.push(KINDS[kind].label + " changed. " + added + " added, " +
+            removed + " removed, " + updated + " updated.");
+        }
+      }
+      return changes.join(" ");
     }
 
     // One request that resets kind on every scene in ids: s0, s1, ... are
@@ -422,25 +435,40 @@
       );
     }
 
-    async function resetBatch(stash, kind, ids) {
+    async function resetBatch(stash, kind, ids, outcome) {
       const variables = {};
       ids.forEach(function (id, i) {
         variables["id" + i] = id;
       });
-      const result = await stash.client.mutate({
-        mutation: stash.gql(resetBatchMutation(kind, ids.length)),
-        variables: variables,
-        fetchPolicy: "no-cache",
-      });
-      const data = result && result.data;
-      const failed = ids.filter(function (id, i) {
-        return !data || !KINDS[kind].succeeded(data["s" + i]);
-      });
-      if (failed.length) {
-        throw new Error(
-          "Stash did not confirm the reset of " + sceneCountLabel(failed.length) + "."
-        );
+      let result;
+      try {
+        result = await stash.client.mutate({
+          mutation: stash.gql(resetBatchMutation(kind, ids.length)),
+          variables: variables,
+          fetchPolicy: "no-cache",
+          // Apollo 3 otherwise rejects partial results and drops successful aliases.
+          errorPolicy: "all",
+        });
+      } catch (err) {
+        outcome.unknown.push(...ids);
+        return errorText(err, "No response from Stash.");
       }
+      const data = result && result.data;
+      ids.forEach(function (id, i) {
+        const value = data ? data["s" + i] : undefined;
+        if (value == null) {
+          outcome.unknown.push(id);
+        } else if (KINDS[kind].succeeded(value)) {
+          outcome.confirmed.push(id);
+        } else {
+          outcome.failed.push(id);
+        }
+      });
+      const error = responseError(result);
+      if (error || outcome.failed.length || outcome.unknown.length) {
+        return errorText(error, "Stash did not confirm every reset.");
+      }
+      return null;
     }
 
     // The changed fields as the rest of the UI has them cached, and the cached
@@ -469,45 +497,38 @@
       }
     }
 
-    // Resets each chosen kind on the scenes in scope that have it, one kind
-    // after the other, BATCH_SIZE scenes at a time. Reports progress as
-    // (kind, done, total) and returns [{ kind, count }]. When a batch fails it
-    // throws an Error with kind, done, total, finished (the kinds already
-    // reset) and remaining (the kinds not started) set; resetting is
-    // idempotent, so running it again finishes the rest.
-    async function resetScenes(scope, onProgress) {
+    // Validate every selected set, even an empty one, before the first write.
+    // Later operations always use the reviewed IDs, never a new library query.
+    async function resetScenes(job, onProgress) {
+      const { scope, reviewed, remaining } = job;
       const stash = stashClient();
       const kinds = chosenKinds(scope);
-      const finished = [];
-      for (let k = 0; k < kinds.length; k += 1) {
-        const kind = kinds[k];
-        let ids = [];
-        let done = 0;
-        let attempted = [];
-        try {
-          ids = await sceneIds(stash, scope, kind);
-          onProgress(kind, 0, ids.length);
-          for (let start = 0; start < ids.length; start += BATCH_SIZE) {
-            const batch = ids.slice(start, start + BATCH_SIZE);
-            attempted = attempted.concat(batch);
-            await resetBatch(stash, kind, batch);
-            done += batch.length;
-            onProgress(kind, done, ids.length);
-          }
-        } catch (err) {
-          const stopped = new Error(errorText(err, "Stash returned an error."));
-          stopped.kind = kind;
-          stopped.done = done;
-          stopped.total = ids.length;
-          stopped.finished = finished.slice();
-          stopped.remaining = kinds.slice(k + 1);
-          throw stopped;
-        } finally {
-          refreshCache(stash, attempted, KINDS[kind].fields);
-        }
-        finished.push({ kind: kind, count: ids.length });
+      const fresh = await snapshot(stash, scope, remaining);
+      const changes = selectionChanges(kinds, reviewed, fresh);
+      if (changes) {
+        return { revised: { changes, values: fresh } };
       }
-      return finished;
+
+      const outcomes = [];
+      let problem = null;
+      for (const kind of kinds) {
+        const ids = Array.from(reviewed[kind].keys());
+        const outcome = { kind, confirmed: [], failed: [], unknown: [], unattempted: [] };
+        outcomes.push(outcome);
+        let attempted = 0;
+        if (!problem && ids.length) {
+          onProgress(kind, 0, ids.length);
+          while (!problem && attempted < ids.length) {
+            const batch = ids.slice(attempted, attempted + BATCH_SIZE);
+            problem = await resetBatch(stash, kind, batch, outcome);
+            attempted += batch.length;
+            onProgress(kind, outcome.confirmed.length, ids.length);
+          }
+          refreshCache(stash, ids.slice(0, attempted), KINDS[kind].fields);
+        }
+        outcome.unattempted = ids.slice(attempted);
+      }
+      return { problem, outcomes };
     }
 
     function sceneCountLabel(count) {
@@ -545,6 +566,14 @@
       return "tagged " + list(names, scope.matchAll ? "and" : "or");
     }
 
+    function retryScope(scope) {
+      if (!isTagScope(scope)) return "All scenes in the library.";
+      const tags = scope.tags.map(tag => tag.name || "Tag #" + tag.id);
+      const match = tags.length === 1 ? "Tag" : scope.matchAll ? "All of these tags" : "Any of these tags";
+      return match + ": " + tags.join(", ") + ". " +
+        (scope.subTags ? "Sub-tags included." : "Sub-tags excluded.");
+    }
+
     // "Resume Time", "Play Count", "Resume Time and Play Count".
     function kindsLabel(kinds) {
       return list(
@@ -561,14 +590,14 @@
     function doneText(scope, results) {
       const changed = results
         .filter(function (result) {
-          return result.count > 0;
+          return result.confirmed.length > 0;
         })
         .map(function (result) {
-          return KINDS[result.kind].label + " reset on " + sceneCountLabel(result.count);
+          return KINDS[result.kind].label + " reset on " + sceneCountLabel(result.confirmed.length);
         });
       const untouched = results
         .filter(function (result) {
-          return result.count === 0;
+          return result.confirmed.length === 0;
         })
         .map(function (result) {
           return result.kind;
@@ -582,32 +611,28 @@
         : capitalised(text);
     }
 
-    // What the row says when resetScenes fails. Scenes reset before a failed
-    // batch stay reset, so the text says how far it got.
-    function failureText(err) {
-      const text = errorText(err, "Stash returned an error.");
-      const cause = sentence(capitalised(text));
-      const label = err && KINDS[err.kind] ? KINDS[err.kind].label : "";
-      const before = (err && Array.isArray(err.finished) ? err.finished : [])
-        .map(function (result) {
-          return KINDS[result.kind].label + " was reset on " + sceneCountLabel(result.count) + ". ";
-        })
-        .join("");
-      const remaining = err && Array.isArray(err.remaining) ? err.remaining : [];
-      const notStarted = remaining.length
-        ? " " + kindsLabel(remaining) + " was not reset."
-        : "";
-      const again = " Run the reset again with the same choice to reset the rest.";
-      if (err && typeof err.done === "number" && err.done > 0) {
-        return (
-          before + label + " reset stopped after " + err.done + " of " +
-          sceneCountLabel(err.total) + ". " + cause + notStarted + again
-        );
+    function retryIds(outcomes) {
+      const remaining = {};
+      let any = false;
+      for (const result of outcomes) {
+        const ids = new Set(result.failed.concat(result.unknown, result.unattempted));
+        remaining[result.kind] = ids;
+        if (ids.size) any = true;
       }
-      if (before) {
-        return before + label + " reset failed. " + cause + again;
+      return any ? remaining : null;
+    }
+
+    function failureText(run, remaining) {
+      let text = "Reset stopped. " + sentence(run.problem);
+      for (const result of run.outcomes) {
+        text += " " + KINDS[result.kind].label + ": " +
+          result.confirmed.length + " confirmed, " + result.failed.length + " failed, " +
+          result.unknown.length + " unknown, " + result.unattempted.length + " unattempted.";
       }
-      return (label ? label + " reset failed. " : "Reset failed. ") + cause + notStarted;
+      if (run.outcomes.some(function (r) { return r.unknown.length; })) {
+        text += " Writes with unknown outcomes may have taken effect.";
+      }
+      return remaining ? text + " Review the remaining scenes before retrying." : text;
     }
 
     function button(className, label, onClick, disabled, extra) {
@@ -717,55 +742,45 @@
       );
     }
 
-    // The scenes each chosen kind would reset, counted again a moment after
-    // each change. { state: "none" | "counting" | "ready" | "failed" }; ready
-    // has value: { resume: 12, plays: 4 }. A count is kept with the choice it
-    // was made for, so a changed choice shows "counting" at once, never the
-    // previous choice's numbers.
-    function useSceneCount(scope) {
-      const kinds = chosenKinds(scope);
-      const tagKey = tagIds(scope).join(",");
-      const ready = kinds.length > 0 && !(isTagScope(scope) && !tagKey);
-      const key = [kinds.join("+"), scope.mode, tagKey, scope.matchAll, scope.subTags].join("|");
-      const [count, setCount] = React.useState({ key: "" });
+    // Each edit produces a new scope object, including a return to a previous
+    // choice. Only a snapshot for that exact choice can enable confirmation.
+    function useSceneCount(scope, remaining, revised) {
+      const ready = chosenKinds(scope).length > 0 && !(isTagScope(scope) && !scope.tags.length);
+      const [count, setCount] = React.useState({});
       React.useEffect(
         function () {
-          if (!ready) {
+          if (!ready || revised) {
             return undefined;
           }
           let cancelled = false;
-          const timer = setTimeout(function () {
-            countScenes(scope).then(
-              function (value) {
-                if (!cancelled) {
-                  setCount({ key: key, state: "ready", value: value });
-                }
-              },
-              function (err) {
-                if (!cancelled) {
-                  setCount({ key: key, state: "failed", message: errorText(err, "") });
-                }
-              }
-            );
+          const timer = setTimeout(async function () {
+            try {
+              const value = await snapshot(stashClient(), scope, remaining);
+              if (!cancelled) setCount({ scope, state: "ready", value });
+            } catch (err) {
+              if (!cancelled) setCount({ scope, state: "failed", message: errorText(err, "") });
+            }
           }, COUNT_DELAY_MS);
           return function () {
             cancelled = true;
             clearTimeout(timer);
           };
         },
-        // scope is a new object on every change; key is what it holds.
-        [key]
+        [scope, remaining, revised]
       );
       if (!ready) {
         return { state: "none" };
       }
-      return count.key === key ? count : { state: "counting" };
+      if (revised) {
+        return { state: "ready", value: revised.values };
+      }
+      return count.scope === scope ? count : { state: "counting" };
     }
 
     // The panel above the notes: for each chosen kind, the number of scenes it
     // will reset, large, and under them which scenes the reset covers. The
     // panel keeps its height while the numbers are counted again.
-    function summaryPanel(scope, count) {
+    function summaryPanel(scope, count, retry) {
       const kinds = chosenKinds(scope);
       const panelStyle = {
         margin: "1.25rem 0 0.85rem",
@@ -816,7 +831,7 @@
       }
 
       const tiles = kinds.map(function (kind) {
-        const value = count.state === "ready" ? count.value[kind] : null;
+        const value = count.state === "ready" ? count.value[kind].size : null;
         const settled = typeof value === "number" && value > 0;
         let detail = "Counting scenes…";
         if (typeof value === "number") {
@@ -869,7 +884,8 @@
               color: MUTED,
             },
           },
-          isTagScope(scope) ? "Scenes " + tagsPhrase(scope) : "Every scene in the library"
+          retry ? "Remaining scenes from the previous reset" :
+            isTagScope(scope) ? "Scenes " + tagsPhrase(scope) : "Every scene in the library"
         )
       );
     }
@@ -903,6 +919,12 @@
               "Resetting Play Count also clears the play history and Last Played."
             )
           : null,
+        e(
+          "p",
+          { style: { margin: "0.65rem 0 0" } },
+          "Pause playback until the reset finishes. New activity after the final check can be cleared. " +
+          "The reset continues if you switch tabs. Return to Tools to check progress."
+        ),
         e(
           "div",
           {
@@ -954,7 +976,8 @@
     // choice; onCancel and onReset are given the choice the dialog ends with.
     function ResetDialog(props) {
       const [scope, setScope] = React.useState(props.initialScope);
-      const count = useSceneCount(scope);
+      const revised = scope === props.initialScope && props.revised;
+      const count = useSceneCount(scope, props.remaining, revised);
       const TagSelect = pluginComponent(PluginApi.components, "TagSelect");
       const kinds = chosenKinds(scope);
 
@@ -984,7 +1007,7 @@
               menuPortalTarget: document.body,
               values: scope.tags,
               onSelect: function (items) {
-                update({ tags: Array.isArray(items) ? items : [] });
+                update({ tags: Array.isArray(items) ? items.map(tag => ({ ...tag })) : [] });
               },
             }),
             e(
@@ -1017,7 +1040,7 @@
           )
         : null;
 
-      const body = e(
+      const choices = e(
         React.Fragment,
         null,
         sectionLabel("What to reset"),
@@ -1041,13 +1064,25 @@
           isTagScope(scope) && TagSelect ? "tags" : "all",
           function (value) { update({ mode: value }); }
         ),
-        tagOptions,
-        summaryPanel(scope, count),
+        tagOptions
+      );
+      const body = e(
+        React.Fragment,
+        null,
+        props.remaining
+          ? e(React.Fragment, null,
+              e("p", { style: { overflowWrap: "anywhere" } }, retryScope(scope)),
+              e("p", null, "Only still eligible scenes from the previous reset are included. " +
+                "Confirmed resets are excluded. Check for new activity before retrying."))
+          : choices,
+        revised ? e("p", { className: "alert alert-warning", role: "alert" },
+          revised.changes + " Nothing was written. Review the updated selection and confirm again.") : null,
+        summaryPanel(scope, count, props.remaining),
         notes(scope)
       );
 
       const canReset = count.state === "ready" && kinds.some(function (kind) {
-        return count.value[kind] > 0;
+        return count.value[kind].size > 0;
       });
       function cancel() {
         props.onCancel(scope);
@@ -1059,7 +1094,7 @@
         "btn-danger",
         kinds.length === 1 ? "Reset " + KINDS[kinds[0]].label : kinds.length ? "Reset both" : "Reset",
         function () {
-          props.onReset(scope);
+          if (canReset) props.onReset(scope, count.value);
         },
         !canReset,
         { id: "reset-resume-confirm" }
@@ -1093,79 +1128,100 @@
       );
     }
 
-    function ResetResumeRow() {
-      // checking, ready, working, done, incompatible, failed
-      const [state, setState] = React.useState("checking");
-      const [message, setMessage] = React.useState("");
-      const [dialogOpen, setDialogOpen] = React.useState(false);
-      // The last choice in the dialog, offered again when it next opens.
-      const [scope, setScope] = React.useState(DEFAULT_SCOPE);
+    // Tools can unmount while Stash is processing a batch. Own the job here,
+    // once per loaded page, and let each settings row observe the latest view.
+    const listeners = new Set();
+    let nextJobId = 1;
+    let current = { state: "checking", scope: DEFAULT_SCOPE, dialog: null, job: null };
 
-      function show(nextState, nextMessage) {
-        if (nextMessage !== undefined) {
-          setMessage(nextMessage);
-        }
-        setState(nextState);
-      }
+    function publish(changes) {
+      current = Object.assign({}, current, changes);
+      listeners.forEach(listener => listener(current));
+    }
 
-      React.useEffect(function () {
-        let cancelled = false;
+    function subscribe(listener) {
+      listeners.add(listener);
+      listener(current);
+      if (current.state === "checking" || current.state === "incompatible") {
+        const checking = current;
         checkCompatibility().then(
           function () {
-            if (!cancelled) {
-              show("ready");
-            }
+            if (current === checking) publish({ state: "ready" });
           },
           function (err) {
-            if (!cancelled) {
-              show("incompatible", errorText(err, ""));
-            }
+            if (current === checking) publish({ state: "incompatible", message: errorText(err, "") });
           }
         );
-        return function () {
-          cancelled = true;
-        };
-      }, []);
+      }
+      return function () { listeners.delete(listener); };
+    }
+
+    async function confirm(dialog, chosen, reviewed) {
+      // Consume this exact dialog and take the lock before the first await.
+      // A new confirmation replaces the old job even if verification fails.
+      if (!dialog || current.dialog !== dialog || current.state === "working") return;
+      // Keep the retry's tags separate from any later editable TagSelect.
+      const job = dialog.jobId ? current.job : {
+        id: nextJobId++,
+        scope: { ...chosen, tags: chosen.tags.map(tag => ({ ...tag })) },
+      };
+      if (dialog.jobId && dialog.jobId !== job.id) return;
+      job.reviewed = reviewed;
+      publish({
+        state: "working", message: "Checking the reviewed scenes…",
+        dialog: null, scope: dialog.jobId ? current.scope : chosen, job,
+      });
+      try {
+        await checkCompatibility();
+        const run = await resetScenes(job, function (kind, done, total) {
+          publish({ message: "Resetting " + KINDS[kind].label + ": " + done + " of " +
+            sceneCountLabel(total) + "…" });
+        });
+        if (run.revised) {
+          publish({
+            state: "ready",
+            dialog: { scope: chosen, jobId: dialog.jobId, remaining: job.remaining, revised: run.revised },
+          });
+        } else {
+          job.outcomes = run.outcomes;
+          job.remaining = retryIds(run.outcomes);
+          publish(run.problem
+            ? { state: "failed", message: failureText(run, job.remaining) }
+            : { state: "done", message: doneText(job.scope, run.outcomes) });
+        }
+      } catch (err) {
+        publish({ state: "failed", message: "Could not verify the selection. " +
+          errorText(err, "Stash returned an error.") });
+      } finally {
+        // Results and remaining IDs suffice between attempts.
+        job.reviewed = null;
+      }
+    }
+
+    function ResetResumeRow() {
+      const [view, setView] = React.useState(current);
+      React.useEffect(function () { return subscribe(setView); }, []);
+      const { state, message, dialog, job } = view;
+      const retry = job && job.remaining;
 
       function openDialog() {
-        setDialogOpen(true);
+        if (current === view && !disabled) publish({ dialog: { scope: view.scope } });
       }
 
-      function closeDialog() {
-        setDialogOpen(false);
+      function reviewRemaining() {
+        if (current === view && !disabled && retry) {
+          publish({ dialog: { scope: job.scope, jobId: job.id, remaining: retry } });
+        }
       }
 
       function onCancel(chosen) {
-        setScope(chosen);
-        closeDialog();
-      }
-
-      // Catches its own failures and shows them in the row.
-      async function onReset(chosen) {
-        closeDialog();
-        setScope(chosen);
-        show("working", "Finding scenes to reset…");
-        try {
-          await checkCompatibility();
-        } catch (err) {
-          show("incompatible", errorText(err, ""));
-          return;
-        }
-        try {
-          const results = await resetScenes(chosen, function (kind, done, total) {
-            show(
-              "working",
-              "Resetting " + KINDS[kind].label + ": " + done + " of " +
-                sceneCountLabel(total) + "…"
-            );
-          });
-          show("done", doneText(chosen, results));
-        } catch (err) {
-          show("failed", failureText(err));
+        if (current.dialog === dialog) {
+          publish({ dialog: null, scope: dialog.remaining ? view.scope : chosen });
         }
       }
 
       const label = "Options…";
+      const disabled = state === "checking" || state === "working" || Boolean(dialog);
       let subHeading;
       let actions;
       if (state === "incompatible") {
@@ -1185,11 +1241,16 @@
           subHeading =
             "Set Resume Time or Play Count to 0 for every scene, or for scenes with chosen tags.";
         }
-        actions = button(
+        actions = retry && state !== "working" ? e(
+          "div",
+          { style: { display: "flex", flexWrap: "wrap", gap: "0.5rem" } },
+          button("btn-secondary", "Review remaining…", reviewRemaining, disabled),
+          button("btn-secondary", "New reset…", openDialog, disabled)
+        ) : button(
           "btn-secondary",
           state === "checking" ? "Checking…" : state === "working" ? "Resetting…" : label,
           openDialog,
-          state === "checking" || state === "working" || dialogOpen
+          disabled
         );
       }
 
@@ -1197,8 +1258,14 @@
         React.Fragment,
         null,
         settingRow("reset-resume", "Reset resume time and play count", subHeading, actions),
-        dialogOpen
-          ? e(ResetDialog, { initialScope: scope, onCancel: onCancel, onReset: onReset })
+        dialog
+          ? e(ResetDialog, {
+              initialScope: dialog.scope,
+              remaining: dialog.remaining,
+              revised: dialog.revised,
+              onCancel,
+              onReset: (chosen, reviewed) => confirm(dialog, chosen, reviewed),
+            })
           : null
       );
     }
