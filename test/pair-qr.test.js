@@ -279,6 +279,15 @@ test("confirmed login without a key permits StashXR password pairing and clearin
   assert.ok(!dialog.field("password"));
 });
 
+test("Custom defaults to {apiKey} and encodes only the key after approval", () => {
+  const dialog = demo();
+  dialog.format("Custom");
+  assert.equal(dialog.field("text").value, "{apiKey}");
+  assert.equal(dialog.hasCode(), false);
+  dialog.click("Include API key");
+  assert.equal(dialog.encoded.at(-1), "sample.key");
+});
+
 test("Custom key insertion requires fresh approval for every template and name edit", () => {
   const dialog = demo();
   dialog.format("Custom");

@@ -196,7 +196,7 @@
     // The text and name being edited. They live as long as the page does: closing
     // the dialog keeps them, a reload brings back the defaults. Nothing is saved.
     let selectedFormat = FORMATS[0].name;
-    let editedText = "";
+    let editedText = API_KEY_PLACEHOLDER;
     let editedName = randomName();
     // The name used while the field is empty, shown there in grey. Picked once
     // per page load, so the code does not change while the field stays empty.

@@ -92,7 +92,9 @@ STASHXR1:{"url":"{url}","auth":"none"}
 
 ### Custom
 
-Enter a link, multiline text or a template. These placeholders are optional.
+Custom starts with `{apiKey}`. Select **Include API key** to generate a QR code
+containing only your key, or replace the text with a link, multiline text or
+your own template. These placeholders are optional.
 
 | Placeholder | Value |
 |-------------|-------|
@@ -107,12 +109,13 @@ the inserted values so quotes in names are safe.
 can send your key anywhere. The Stash address shown in the dialog applies to
 `{url}` only. Opening a generated link can put the key in logs. Anyone who
 scans the code can read it. Editing the text or the server name clears your
-approval. With `{apiKey}` alone, the approved code contains just the key.
+approval.
 
 <img src="../../docs/screenshots/pair-qr-editor.png" width="342" alt="Custom selected with two lines of text and a live QR code">
 
 The selected format, name and custom text stay in memory while the page is
-open. Reloading returns to PlugVR with a new random name and an empty draft.
+open. Reloading returns to PlugVR with a new random name and resets Custom
+to `{apiKey}`.
 
 ## Stash opened at localhost
 
