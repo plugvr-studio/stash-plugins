@@ -212,6 +212,12 @@
   font-size: 0.8125rem;
 }
 
+.pair-qr-github {
+  color: var(--bs-link-color, #48aff0);
+  font: inherit;
+  text-decoration: underline;
+}
+
 .pair-qr-fallback {
   margin-top: 0.75rem;
 }

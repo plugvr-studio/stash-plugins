@@ -697,6 +697,26 @@
       );
     }
 
+    function qrFooter(hasKey = false) {
+      return e(
+        "p",
+        { className: "pair-qr-hint pair-qr-privacy" },
+        hasKey ? "This code includes your API key. Keep it private. " : null,
+        "Plugin\u00a0on\u00a0",
+        e(
+          "a",
+          {
+            className: "pair-qr-github",
+            href: "https://github.com/plugvr-studio/stash-plugins/tree/main/plugins/pair-qr",
+            target: "_blank",
+            rel: "noopener noreferrer",
+            "aria-label": "Pair QR on GitHub (opens in a new tab)",
+          },
+          "GitHub"
+        )
+      );
+    }
+
     function CodeOutput({ format, text, url, credentials, name }) {
       const qr = React.useMemo(
         function () {
@@ -709,10 +729,7 @@
         null,
         qr.keyless ? keylessNotice() : null,
         qrFrame(qr, format),
-        qr.hasKey
-          ? e("p", { className: "pair-qr-hint pair-qr-privacy" },
-              "This code includes your API key. Keep it private.")
-          : null
+        qrFooter(qr.hasKey)
       );
     }
 
@@ -735,7 +752,8 @@
         ),
         method === "password"
           ? e(PasswordPairing, { url, username: credentials.username })
-          : e(CodeOutput, { format: "StashXR", url, credentials })
+          : e(CodeOutput, { format: "StashXR", url, credentials }),
+        method === "password" ? qrFooter() : null
       );
     }
 
