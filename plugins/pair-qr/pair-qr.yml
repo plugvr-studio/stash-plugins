@@ -1,7 +1,12 @@
 name: Pair QR
 description: Pair PlugVR or StashXR with this Stash server, or generate a QR code from custom text. StashXR supports API key and password login. Find Pair QR in Settings -> Security. Requires Stash v0.27.0 or later.
-version: 1.6.1
+version: 1.7.0
 url: https://github.com/plugvr-studio/stash-plugins/tree/main/plugins/pair-qr
+settings:
+  defaultMode:
+    displayName: Default mode
+    description: Enter PlugVR, StashXR or Custom. Leave blank to use PlugVR.
+    type: STRING
 ui:
   assets:
     /icons: icons

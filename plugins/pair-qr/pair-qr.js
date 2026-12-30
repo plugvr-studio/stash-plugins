@@ -164,6 +164,11 @@
       { name: "Custom", icon: "custom.svg" },
     ];
 
+    function defaultFormat(value) {
+      const mode = typeof value === "string" ? value.trim().toLowerCase() : "";
+      return FORMATS.find(item => item.name.toLowerCase() === mode)?.name ?? FORMATS[0].name;
+    }
+
     // Warehouse words and slang. The name starts as one of them, picked at random
     // each time the page loads, so each scan gives PlugVR a name to list the
     // server under. An empty field gets one too (fallbackName below).
@@ -193,9 +198,9 @@
       return others[Math.floor(Math.random() * others.length)] || NAMES[0];
     }
 
-    // The text and name being edited. They live as long as the page does: closing
-    // the dialog keeps them, a reload brings back the defaults. Nothing is saved.
-    let selectedFormat = FORMATS[0].name;
+    // Keep manual choices on this page until the configured default changes.
+    let lastDefault = FORMATS[0].name;
+    let selectedFormat = null;
     let editedText = API_KEY_PLACEHOLDER;
     let editedName = randomName();
     // The name used while the field is empty, shown there in grey. Picked once
@@ -208,7 +213,7 @@
 
     // Each dialog and retry mounts its own subscription. Never consume a
     // cached result or join an earlier dialog's in-flight network request.
-    function useCurrentKey() {
+    function useCurrentSettings() {
       if (!useConfigurationQuery) {
         return { error: NO_CLIENT_MESSAGE };
       }
@@ -220,7 +225,8 @@
       if (result?.loading) {
         return { loading: true };
       }
-      const general = result?.data?.configuration?.general;
+      const configuration = result?.data?.configuration;
+      const general = configuration?.general;
       if (result?.error || result?.errors?.length || result?.partial ||
           typeof general?.username !== "string") {
         return { error: "Could not read the current Stash settings." };
@@ -228,7 +234,8 @@
       const username = general.username.trim();
       // Stash can retain an API key after the login has been removed.
       const apiKey = username && typeof general.apiKey === "string" ? general.apiKey.trim() : "";
-      return { username, apiKey };
+      const mode = configuration.plugins?.["pair-qr"]?.defaultMode;
+      return { username, apiKey, defaultFormat: defaultFormat(mode) };
     }
 
     function withoutSlash(url) {
@@ -764,7 +771,15 @@
     }
 
     function PairQrPanel({ server, credentials, retry }) {
-      const [format, setFormat] = React.useState(selectedFormat);
+      const [choice, setChoice] = React.useState(null);
+      const configured = credentials.defaultFormat ?? lastDefault;
+      // Resolve before rendering the code. A choice made while loading wins.
+      const remembered = configured === lastDefault ? selectedFormat : null;
+      const format = choice ?? remembered ?? (credentials.loading ? null : configured);
+      React.useLayoutEffect(() => {
+        lastDefault = configured;
+        selectedFormat = format;
+      }, [configured, format]);
       const [text, setText] = React.useState(editedText);
       const [name, setName] = React.useState(editedName);
       const [method, setMethod] = React.useState("apikey");
@@ -777,9 +792,8 @@
       const password = canChoose && method === "password";
 
       function changeFormat(value) {
-        selectedFormat = value;
         setMethod("apikey");
-        setFormat(value);
+        setChoice(value);
       }
 
       function changeText(value) {
@@ -844,7 +858,7 @@
     }
 
     function SettingsPanel({ server, retry }) {
-      const credentials = useCurrentKey();
+      const credentials = useCurrentSettings();
       // A late query result may render before the base observer runs.
       if (currentDestination()?.url !== server.url) return null;
       return e(PairQrPanel, { server, credentials, retry });

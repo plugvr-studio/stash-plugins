@@ -35,7 +35,8 @@ and 3S.
 In **Settings → Security**, next to the API key. Check the destination before pairing.
 Prefer HTTPS. If the server address or proxy path changes, reload the intended
 server page before pairing. The screenshot uses a sample URL and key.
-Choose PlugVR (the default), StashXR or Custom. See the [format guide](plugins/pair-qr#use-pair-qr) or open the [interactive demo](plugins/pair-qr/preview.html) from a local checkout.
+Set **Default mode** to PlugVR, StashXR or Custom in **Settings → Plugins → Pair QR**.
+See the [format guide](plugins/pair-qr#use-pair-qr) or open the [interactive demo](plugins/pair-qr/preview.html) from a local checkout.
 
 <img src="docs/screenshots/pair-qr-setting.png" width="771" alt="The Pair QR row in Settings → Security, with a Show QR code button">
 

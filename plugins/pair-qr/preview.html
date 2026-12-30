@@ -119,6 +119,12 @@
         <option value="loading">Refreshing cached settings</option>
         <option value="error">Settings unavailable (retry succeeds)</option>
       </select>
+      <label class="field" for="default-mode">Default mode</label>
+      <select class="form-control" id="default-mode">
+        <option>PlugVR</option>
+        <option>StashXR</option>
+        <option>Custom</option>
+      </select>
       <div class="field">Encoded text <span id="bytes"></span></div>
       <pre id="payload"></pre>
       <p class="note">Everything runs in this browser.</p>
@@ -134,6 +140,7 @@
     const { h, render } = preact;
     const stage = document.getElementById("stage");
     const scenario = document.getElementById("scenario");
+    const defaultMode = document.getElementById("default-mode");
     const base = document.createElement("base");
     const iconRoot = new window.URL("icons/", location.href);
     // Simulate the Stash page address while the demo runs from a local file.
@@ -199,7 +206,8 @@
         apiKey: loading || error ? "old.demo.key" : scenario.value === "missing" ? "" : "demo.key.example",
         username: scenario.value === "keyless" ? "" : "demo",
       };
-      return { loading, error, data: { configuration: { general } } };
+      const plugins = { "pair-qr": { defaultMode: defaultMode.value } };
+      return { loading, error, data: { configuration: { general, plugins } } };
     }
 
     window.PluginApi = {
@@ -252,6 +260,7 @@
     logo.src = logo.src;
     document.head.appendChild(base);
     scenario.addEventListener("change", refresh);
+    defaultMode.addEventListener("change", refresh);
     refresh();
   </script>
 </body>

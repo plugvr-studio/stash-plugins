@@ -46,6 +46,12 @@ function settings(apiKey = "sample.key", username = "demo") {
   return { data: { configuration: { general: { apiKey, username } } }, loading: false };
 }
 
+function withMode(defaultMode) {
+  const result = settings();
+  result.data.configuration.plugins = { "pair-qr": { defaultMode } };
+  return result;
+}
+
 function demo(initial = settings(), page = "https://stash.example", base = "/") {
   const root = new Element("div");
   const encoded = [];
@@ -123,6 +129,47 @@ function demo(initial = settings(), page = "https://stash.example", base = "/") 
     hasCode: () => !!find(node => node.tag === "img" && node.src.startsWith("data:")),
   };
 }
+
+test("the first code uses the fresh StashXR default, ignoring case and whitespace", () => {
+  const dialog = demo({ ...withMode("PlugVR"), loading: true });
+  assert.ok(!dialog.root.nodes.some(node => node.type === "radio" && node.checked));
+  assert.equal(dialog.encoderCalls, 0);
+  dialog.update(withMode("  stashXR  "));
+  assert.deepEqual(dialog.encoded, ['STASHXR1:{"url":"https://stash.example","auth":"apikey","key":"sample.key"}']);
+});
+
+test("Custom as the default requires approval before encoding anything", () => {
+  const dialog = demo(withMode("Custom"));
+  assert.equal(dialog.field("text").value, "{apiKey}");
+  assert.equal(dialog.encoderCalls, 0);
+  dialog.click("Include API key");
+  assert.deepEqual(dialog.encoded, ["sample.key"]);
+});
+
+test("blank, invalid and explicit PlugVR defaults open in PlugVR", () => {
+  for (const mode of ["", "unknown", true, "PlugVR"]) {
+    const dialog = demo(withMode(mode));
+    assert.ok(dialog.field("name"));
+    assert.equal(JSON.parse(dialog.encoded[0]).apiKey, "sample.key");
+  }
+});
+
+test("a manual choice survives loading and reopening until the default changes", () => {
+  const dialog = demo({ loading: true });
+  dialog.format("Custom");
+  dialog.update(withMode("StashXR"));
+  assert.ok(dialog.field("text"));
+  dialog.click("Close");
+  dialog.click("Show QR code");
+  dialog.update(withMode("StashXR"));
+  assert.ok(dialog.field("text"));
+  assert.equal(dialog.encoderCalls, 0);
+  dialog.click("Close");
+  dialog.click("Show QR code");
+  dialog.update(withMode("PlugVR"));
+  assert.ok(dialog.field("name"));
+  assert.equal(JSON.parse(dialog.encoded[0]).apiKey, "sample.key");
+});
 
 test("fresh settings override cached data on loading, error and retry", () => {
   const stale = settings("old.key");

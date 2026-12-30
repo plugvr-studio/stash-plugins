@@ -26,6 +26,11 @@ In **Settings → Security**, select **Show QR code** next to Pair QR. Choose
 the app you want to scan with, or select **Custom** to enter your own text.
 Keep codes containing an API key or password private.
 
+To change the starting mode, open **Settings → Plugins → Pair QR** and enter
+`PlugVR`, `StashXR` or `Custom` in **Default mode**. Capitalization doesn't
+matter. A blank or unrecognized value uses PlugVR. You can still switch modes
+in the dialog without changing the saved default.
+
 **Prefer HTTPS.** Check the server address shown above the code, including
 any reverse proxy path. HTTP can expose credentials in transit. A different
 origin means the scheme, host or port differs from the page you opened.
@@ -52,9 +57,9 @@ The screenshots use a sample server and credentials.
 
 ### PlugVR
 
-PlugVR is selected when the page loads. Edit **Server name** to change how
-PlugVR lists this server, or use the dice to pick a different warehouse word.
-An empty name uses the suggestion shown in the field.
+Edit **Server name** to change how PlugVR lists this server, or use the dice
+to pick a different warehouse word. An empty name uses the suggestion shown
+in the field.
 
 <img src="../../docs/screenshots/pair-qr-dialog.png" width="342" alt="PlugVR selected with a server name, dice button and pairing code">
 
@@ -114,8 +119,8 @@ approval.
 <img src="../../docs/screenshots/pair-qr-editor.png" width="342" alt="Custom selected with two lines of text and a live QR code">
 
 The selected format, name and custom text stay in memory while the page is
-open. Reloading returns to PlugVR with a new random name and resets Custom
-to `{apiKey}`.
+open. Reloading returns to your default mode with a new random name and
+resets Custom to `{apiKey}`.
 
 ## Stash opened at localhost
 
@@ -137,7 +142,8 @@ then pair using the new key. StashXR can also pair with a password.
 ## Preview
 
 Open [preview.html](preview.html) in a browser from a local checkout. The
-offline demo runs the plugin with sample data. Switch server scenarios to
+offline demo runs the plugin with sample data. Change **Default mode** to
+see how Pair QR opens. Switch server scenarios to
 see what a scanner reads, including the no-login, reverse proxy and HTTP
 cases. Try **Settings unavailable** and select **Retry** to simulate recovery.
 
